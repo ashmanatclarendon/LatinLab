@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f4ec">
-<title>Latin Lab · v11.0</title>
+<title>Latin Lab · v11.1</title>
 <style>
 :root{--bg:#f7f4ec;--ink:#1d2129;--mute:#6b6f78;--line:#ddd6c6;--card:#fffdf8;--acc:#8a2b2b;--ok:#2f6b4a;--bad:#a23b2a;--okbg:#e8f2ec;--badbg:#f8e8e3;--chip:#efe9da}
 *{box-sizing:border-box}
@@ -66,7 +66,11 @@ input[type=text]{font:22px Georgia,serif;width:100%;max-width:340px;padding:10px
 .stat span{font:12px system-ui,sans-serif;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{font:14px system-ui,sans-serif;padding:5px 10px;border-radius:999px;background:var(--chip);color:var(--mute);border:1px solid var(--line)}
-.chip.s0{background:#fff;color:#aaa;border-style:dashed}
+.chip.s0{background:#fff;color:#6b5f48;border-color:#cbbd9f}
+.tier{margin-top:14px}.tier:first-child{margin-top:0}
+.tierh{font:600 12px system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin:0 0 6px;display:flex;align-items:center}
+.chip.sw{display:inline-block;width:14px;height:14px;padding:0;margin-right:7px}
+.skey{font:13px/1.5 system-ui,sans-serif;color:var(--mute);margin:14px 0 0}
 .chip.s1,.chip.s2{background:#f3e7d1;color:#6a5424}
 .chip.s3,.chip.s4{background:#e2ecd9;color:#335a25}
 .chip.s5,.chip.s6{background:#cfe5d6;color:#1c4a30}
@@ -1128,7 +1132,34 @@ function transOptions(sp){
   const tense=pool.find(v=>v.tag==='tense'&&v!==first);
   const rest=shuffle(pool.filter(v=>v!==first&&v!==tense));
   const chosen=[first,tense,...rest].filter(Boolean).slice(0,3);
-  return shuffle([{t:correct,ok:true},...chosen.map(v=>({t:en(v.sp),tag:v.tag}))]);
+  return shuffle([{t:correct,ok:true},...chosen.map(v=>({t:en(v.sp),tag:v.tag,blame:diffBlame(sp,v.sp,v.tag)}))]);
+}
+/* ---------- v11.1 credit assignment (Principle 23) ----------
+   A wrong answer counts only against the knowledge the chosen distractor shows was misread,
+   not against every word and pattern in the sentence. Correct answers still credit everything used. */
+const TAGK={
+  tense:['r:perf','r:perfpl','r:imp','r:imppl','r:subj2','r:infpf','r:pp1','r:pp2'],
+  person:['r:p1','r:p2','r:pp1','r:pp2','r:pron'],
+  num:['r:pl','r:accpl','r:ae3','r:pl2','r:pl3','r:n3','r:ablpl','r:datpl','r:u4p','r:e5p','r:ispl','r:relpl','r:perfpl','r:imppl','r:be'],
+  prep:['r:abl','r:abl2','r:abl3','r:ablpl','r:prep','r:inacc','r:agent'],
+  adj:['r:adj','r:adj2','r:adj3'],
+  swap:['r:acc','r:accpl','r:order','r:abl','r:abl2','r:abl3','r:ablpl','r:us','r:neut','r:n3','r:c3','r:u4','r:u4x','r:e5','r:e5x','r:gen','r:gen2','r:gen3','r:dat','r:dat2','r:dat3','r:ae3','r:pl2','r:pl3','r:is','r:isx','r:ispl','r:rel','r:relacc','r:relpl','r:pass','r:agent','r:acinf','r:acinf2','r:pron']
+};
+function spWords(s){const a=[];if(!s)return a;['S','O','D','G','A','v','prep','pp','ag'].forEach(k=>{if(typeof s[k]==='string')a.push(s[k])});
+  if(s.P){a.push(s.P.noun,s.P.adj)}if(s.adj){a.push(s.adj.S,s.adj.O)}if(s.aa){a.push(s.aa.N,s.aa.P)}return a.filter(x=>typeof x==='string')}
+function diffBlame(a,b,tag){
+  const out=new Set();
+  try{const inB=new Set(spWords(b));spWords(a).forEach(w=>{if(!inB.has(w))out.add('w:'+w)});   // a word replaced by another word
+    if(tag==='tense'&&a.v)out.add('v:'+a.v);if(tag==='prep'&&a.prep)out.add('w:'+a.prep);}catch(e){}
+  (TAGK[tag]||[]).forEach(x=>out.add(x));
+  return[...out];
+}
+function blameKCs(item,p){
+  const ks=(item.kcs||[]).filter(x=>typeof x==='string'),has=new Set(ks);let b=[];
+  if(p&&Array.isArray(p.blame))b=p.blame.filter(x=>has.has(x));
+  if(!b.length&&p&&p.tag&&TAGK[p.tag])b=TAGK[p.tag].filter(x=>has.has(x));
+  if(!b.length){const nw=ks.filter(x=>!x.startsWith('w:'));b=nw.length&&item.type!=='w'?nw:ks.slice()}   // undiagnosed: the patterns tested, not incidental vocabulary
+  return b;
 }
 
 G.read=(fix={})=>{
@@ -4965,20 +4996,25 @@ function drillNext(){
   if(!it){d.tries=st.n?st.n:st.max;return drillNext()}
   it.fromDrill=true;show(it);
 }
-function record(item,ok,rt){
+function record(item,ok,rt,payload){
   if(item.retry||!item.kcs)return;
   if(item.job){const j=SS.jobs[item.job]||(SS.jobs[item.job]={ok:0,n:0});j.n++;if(ok)j.ok++}
   SS.first.n++;if(ok)SS.first.ok++;
-  item.kcs.forEach(id=>{const r=SS.res[id]||(SS.res[id]={ok:0,bad:0,slow:0});if(ok){r.ok++;if(item.review&&rt>12000)r.slow++}else r.bad++});
+  (ok?item.kcs:blameKCs(item,payload)).forEach(id=>{const r=SS.res[id]||(SS.res[id]={ok:0,bad:0,slow:0});if(ok){r.ok++;if(item.review&&rt>12000)r.slow++}else r.bad++});
 }
 function finalizeKCs(){
-  if(SS.extra)return;
+  /* Lessons and reviews: full weight. Extra and vocabulary practice (v11.1): count, but can raise
+     strength only when an item is due (or at strength 0), and a bad session lowers it by one step only. */
+  const light=!!SS.extra,top=INT.length-1;
   Object.entries(SS.res).forEach(([id,r])=>{
     const k=ensure(id);if(!k.intro)return;
-    if(r.bad===0){k.box=r.slow>r.ok/2?k.box:Math.min(k.box+1,INT.length-1)}
-    else if(r.ok>r.bad){k.box=Math.max(k.box,0)}
-    else k.box=0;
-    k.due=now()+INT[k.box]*DAY;
+    const n=r.ok+r.bad,acc=n?r.ok/n:0,b0=k.box,canRise=!light||k.box===0||k.due<=now();
+    if(r.bad===0){if(canRise&&!(r.slow>r.ok/2))k.box=Math.min(k.box+1,top)}
+    else if(r.ok>=3&&acc>=0.8){if(canRise&&k.box<3)k.box++}          // mostly right: steady growth up to the middle band
+    else if(r.ok>r.bad){}                                             // more right than wrong: hold
+    else k.box=light?Math.max(0,k.box-1):(r.ok?Math.max(0,k.box-2):0);
+    if(!light||k.box!==b0)k.due=now()+INT[k.box]*DAY;
+    else if(r.bad)k.due=Math.min(k.due||now(),now()+INT[k.box]*DAY);
   });save();
 }
 function weakestKC(res,pref){
@@ -5070,9 +5106,9 @@ function tagNote(it,tag){
 }
 function resolve(it,ok,payload){
   clearTimeout(advTimer);
-  if(!ok&&it.fromDrill&&SS.drill&&it.kcs){SS.drill.kcs=(SS.drill.kcs||[]).concat(it.kcs)}
+  if(!ok&&it.fromDrill&&SS.drill&&it.kcs){SS.drill.kcs=(SS.drill.kcs||[]).concat(blameKCs(it,payload))}
   const rt=Date.now()-SS.shownAt;
-  record(it,ok,rt);
+  record(it,ok,rt,payload);
   if(it.fromDrill){SS.drill.tries++;SS.drill.streak=ok?SS.drill.streak+1:0}
   const box=$('#fb');
   if(ok){
@@ -5107,7 +5143,7 @@ function showMC(it){
     if(locked)return;locked=true;const o=it.options[i];btns.forEach(b=>b.disabled=true);
     btns[i].classList.add(o.ok?'right':'wrong');
     if(!o.ok){const ri=it.options.findIndex(q=>q.ok);btns[ri].classList.add('right')}
-    resolve(it,!!o.ok,{tag:o.tag});
+    resolve(it,!!o.ok,{tag:o.tag,blame:o.blame});
   };
   btns.forEach((b,i)=>b.onclick=()=>choose(i));
   SS.key=e=>{const n=parseInt(e.key,10);if(n>=1&&n<=btns.length&&!locked)choose(n-1)};
@@ -5185,8 +5221,13 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- screens ---------- */
+const TIERS=[[5,6,'Strong'],[3,4,'Getting stronger'],[1,2,'Learning'],[0,0,'New, or slipped recently']];
 function strengthChips(){
-  return ALL_KC.filter(isKnown).map(id=>`<span class="chip s${S.kcs[id].box}" title="strength ${S.kcs[id].box}/6">${esc(kcLabel(id))}</span>`).join('')||'<span class="mute sans" style="font-size:14px">Nothing yet. Your first lesson starts below.</span>';
+  const ids=ALL_KC.filter(isKnown);
+  if(!ids.length)return'<span class="mute sans" style="font-size:14px">Nothing yet. Your first lesson starts below.</span>';
+  return TIERS.map(([lo,hi,name])=>{const g=ids.filter(id=>{const b=S.kcs[id].box||0;return b>=lo&&b<=hi});
+    return g.length?`<div class="tier"><div class="tierh"><span class="chip sw s${lo}"></span>${name} · ${g.length}</div><div class="chips">${g.map(id=>`<span class="chip s${S.kcs[id].box||0}" title="strength ${S.kcs[id].box||0}/6">${esc(kcLabel(id))}</span>`).join('')}</div></div>`:''}).join('')
+  +`<p class="skey">Everything shown here has been taught. Strength grows when you get something right in reviews spread over several days. A mistake counts only against the part you misread, not the whole sentence. Extra and vocabulary practice count too.</p>`;
 }
 function horizonCard(hz){
   const ws=hz.words,kn=ws.filter(hzKnown);
@@ -5216,7 +5257,7 @@ function renderHome(){
   ${toolsHTML()}
   <h3>Your Latin</h3>
   <div class="card"><div class="stat"><div><b>${wk}</b><span>words</span></div><div><b>${patt}</b><span>patterns</span></div><div><b>${libPct()}%</b><span>Library readable</span></div><div><b>${wKnown().length}</b><span>Caesar words</span></div></div>
-    <div class="chips" style="margin-top:16px">${strengthChips()}</div></div>
+    <div style="margin-top:16px">${strengthChips()}</div></div>
   <h3>The horizon</h3>
   <div class="card">${horizonCard(hz)}</div>`;
   $('#lib').onclick=renderLibrary;$('#set').onclick=renderSettings;$('#chart').onclick=renderChart;$('#words').onclick=renderWords;
@@ -5546,11 +5587,12 @@ function homeBanner(){
   if(LOAD_ERR)return`<div class="banner err"><b>Progress not loaded.</b> ${esc(LOAD_ERR)} Saving is switched off so nothing is overwritten.<div class="row" style="margin-top:8px"><button class="btn sec" id="dlraw">Download the saved data</button><button class="link" id="gorst">Restore from a backup</button></div></div>`;
   if(S.notice==='upgraded'){const m=S.migrated||{};const nl=nextLesson();
     const cpNote=nl&&nl.cp&&LESSONS.some(l=>!l.cp&&S.done.includes(l.id)&&LESSONS.indexOf(l)>LESSONS.indexOf(nl))?` <b>Your next lesson is the new checkpoint</b>, because it consolidates ground you have already covered. The lessons you completed after it stay completed.`:'';
-    return`<div class="banner"><b>Latin Lab has been updated to v11.0.</b> Your progress was carried over: ${m.lessonsDone||0} completed lesson${m.lessonsDone===1?'':'s'}, word and pattern strengths, review dates and settings. A copy of your old data was kept on this device. New: a checkpoint lesson, a short reteach when a lesson doesn’t hold, Extra practice any time, typed vocabulary practice, and optional “Curious?” notes.${cpNote}<div style="margin-top:6px"><button class="link" id="dismiss">Dismiss</button></div></div>`}
+    return`<div class="banner"><b>Latin Lab has been updated to v11.1.</b> Your progress was carried over: ${m.lessonsDone||0} completed lesson${m.lessonsDone===1?'':'s'}, word and pattern strengths, review dates and settings. A copy of your old data was kept on this device. New: a checkpoint lesson, a short reteach when a lesson doesn’t hold, Extra practice any time, typed vocabulary practice, and optional “Curious?” notes.${cpNote}<div style="margin-top:6px"><button class="link" id="dismiss">Dismiss</button></div></div>`}
+  if(!S.n111&&S.done.length)return`<div class="banner"><b>Latin Lab v11.1: fairer strength scores.</b> A mistake now counts only against the word or pattern you misread, not every word in the sentence, and Extra and vocabulary practice now count. Your progress and review dates are unchanged. Anything held back unfairly will catch up as you keep practising.<div style="margin-top:6px"><button class="link" id="dismiss">OK</button></div></div>`;
   return''}
 function bindHome(){
   const v=$('#tvoc');if(v)v.onclick=renderWords;const x=$('#textra');if(x)x.onclick=renderExtra;
-  const d=$('#dismiss');if(d)d.onclick=()=>{S.notice=null;save();renderHome()};
+  const d=$('#dismiss');if(d)d.onclick=()=>{if(S.notice)S.notice=null;else S.n111=true;save();renderHome()};
   const r=$('#dlraw');if(r)r.onclick=()=>download('latin-lab-unread-data.json',LOAD_RAW);
   const g=$('#gorst');if(g)g.onclick=renderSettings;
 }
@@ -5578,7 +5620,7 @@ function bindBackup(){
   $('#bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>go(String(r.result));r.readAsText(f)};
 }
 
-window.__LL={WORDS,WORDK,WORDKEYS,WORDORDER,wItem,wOptions,wclash,wKnown,wDue,renderWords,wStart,wNext,NEWF,SJV,sjAllowed,ambNoun,flipOK,nf_:nf,dmEN,isDm,tenseOK,abForm,ppDisp,aaPairs,INFV,infForm,enToInf,isQ,cloneQ,acls,adjFits,okNoun,okAdj,okCls,clsKCs,PLACES,ENDS,endOf,gcls,VOC_:VOC,G,K,S:()=>S,LESSONS,startSession,plan,ALL_KC,STORIES,readable,introduce,CLIPS,AU,say,mk,en,toks,units,kcsOf,transOptions,remedyText,
+window.__LL={blameKCs,diffBlame,TAGK,WORDS,WORDK,WORDKEYS,WORDORDER,wItem,wOptions,wclash,wKnown,wDue,renderWords,wStart,wNext,NEWF,SJV,sjAllowed,ambNoun,flipOK,nf_:nf,dmEN,isDm,tenseOK,abForm,ppDisp,aaPairs,INFV,infForm,enToInf,isQ,cloneQ,acls,adjFits,okNoun,okAdj,okCls,clsKCs,PLACES,ENDS,endOf,gcls,VOC_:VOC,G,K,S:()=>S,LESSONS,startSession,plan,ALL_KC,STORIES,readable,introduce,CLIPS,AU,say,mk,en,toks,units,kcsOf,transOptions,remedyText,
   allForms,itSpell,effVoice,canSay,deviceVoice,deviceVoices,sentNeeds,libPct,nf,vf,VOC,FORMS,HORIZON,hzKnown,renderSettings,renderChart,renderHome,mixed,reviewItem,
   reset:()=>{S=fresh();save()},get SS(){return SS},lessonSteps,reteach,renderExtra,vocabStart,vocabItems,backupText,restoreFrom,LN,CUR,crossJobs:()=>crossJobs(),renderWords,get SAVE_OK(){return SAVE_OK},get LOAD_ERR(){return LOAD_ERR}};
 renderHome();
