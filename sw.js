@@ -1,5 +1,5 @@
 /* Latin Lab service worker v11: network first for the page, so updates come through; cached copy when offline. */
-const V='latinlab-v11-0';
+const V='latinlab-v11-1';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.add('./').catch(()=>{})).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('latinlab-')&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
