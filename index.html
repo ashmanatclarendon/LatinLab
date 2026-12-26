@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f4ec">
-<title>Latin Lab · v10.4</title>
+<title>Latin Lab · v11.0</title>
 <style>
 :root{--bg:#f7f4ec;--ink:#1d2129;--mute:#6b6f78;--line:#ddd6c6;--card:#fffdf8;--acc:#8a2b2b;--ok:#2f6b4a;--bad:#a23b2a;--okbg:#e8f2ec;--badbg:#f8e8e3;--chip:#efe9da}
 *{box-sizing:border-box}
@@ -114,6 +114,23 @@ textarea,input.own{font:16px Georgia,serif;width:100%;padding:10px 12px;border:1
 .rule{background:var(--chip);border-radius:12px;padding:12px 14px;margin:12px 0;line-height:1.55}
 select.vsel{font:15px system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);max-width:100%}
 
+
+.cur{margin:14px 0 4px;border:1px dashed var(--line);border-radius:10px;padding:0 12px;background:#fbf8ef}
+.cur summary{cursor:pointer;font:600 13px system-ui,sans-serif;color:var(--acc);padding:9px 0;list-style:none}
+.cur summary::-webkit-details-marker{display:none}
+.cur summary:before{content:'+ '}.cur[open] summary:before{content:'– '}
+.cur div{font-size:16px;line-height:1.6;padding:0 0 10px}
+.banner{background:#eef3f9;border:1px solid #b9cbe0;border-radius:12px;padding:12px 14px;margin:10px 0;font:14px/1.5 system-ui,sans-serif}
+.banner.err{background:var(--badbg);border-color:var(--bad)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.tool{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;color:var(--ink)}
+.tool b{display:block;font:600 15px system-ui,sans-serif}
+.tool small{display:block;color:var(--mute);font:12px system-ui,sans-serif;margin-top:3px}
+.tool[disabled]{opacity:.45}
+.watch{background:#fbf3df;border-radius:10px;padding:10px 14px;margin:12px 0;font:15px/1.5 system-ui,sans-serif}
+.plist button{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:15px system-ui,sans-serif;color:var(--ink)}
+textarea.bk{width:100%;min-height:90px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px}
+.tbl.x{font-size:17px}.tbl.x td,.tbl.x th{padding:5px 10px 5px 0}
 </style>
 </head>
 <body>
@@ -293,7 +310,7 @@ const INFV=VERBS.filter(v=>VOC[v].inf);
 const art=n=>VOC[n]&&VOC[n].prop?'':'the ';
 const PRON_NOM={ego:'I',tu:'you',nos:'we',vos:'you all'};
 const PRON_ACC={ego:'me',tu:'you',nos:'us',vos:'you all'};
-const PERLBL={'1s':'I','2s':'you (one person)','3s':'he / she / it','1p':'we','2p':'you (more than one)','3p':'they'};
+const PERLBL={'1s':'I','2s':'you (one)','3s':'he / she / it','1p':'we','2p':'you all','3p':'they'};
 
 /* ---------- endings ---------- */
 const ENDS={
@@ -516,13 +533,29 @@ const RULES={'r:acc':'-m = receiver','r:order':'any word order','r:write':'writi
   'r:p1':'I / you (one)','r:p2':'we / you all','r:pp1':'past: I / you','r:pp2':'past: we / you all','r:pron':'me / you / us'};
 const kcLabel=id=>id==='w:qui'?'quī':id.startsWith('w:')?id.slice(2):id.startsWith('v:')?VOC[id.slice(2)].pf:id.startsWith('m:')?VOC[id.slice(2)].im[0]:id.startsWith('i:')?VOC[id.slice(2)].inf:RULES[id];
 const ALL_KC=[...ALLW.map(w=>'w:'+w),...VERBS.map(v=>'v:'+v),...VERBS.filter(v=>VOC[v].inf).map(v=>'i:'+v),...IMPV.map(v=>'m:'+v),...Object.keys(RULES)];
-const fresh=()=>({kcs:{},done:[],off:0,pref:null,pacing:'daily',lastLessonDay:null,doneDay:null,sessions:0,unlocked:[],read:{},words:{},
+const SCHEMA=11,BKEY='latinlab.backups';
+let SAVE_OK=true,LOAD_ERR=null,LOAD_RAW=null;
+const fresh=()=>({schema:SCHEMA,kcs:{},done:[],off:0,pref:null,pacing:'daily',lastLessonDay:null,doneDay:null,sessions:0,unlocked:[],read:{},words:{},att:{},vocab:{},notice:null,
   opts:{voice:'sara',deviceVoice:'',autoplay:true,gest:true,enact:true}});
 let mem=null;
-function load(){try{let r=localStorage.getItem(KEY);if(!r)r=localStorage.getItem('latinlab.v9');if(!r)r=localStorage.getItem('latinlab.v8');if(!r)r=localStorage.getItem('latinlab.v7');if(!r)r=localStorage.getItem('latinlab.v6');if(!r)r=localStorage.getItem('latinlab.v5');if(!r)r=localStorage.getItem('latinlab.v4');   // carry v4 progress forward
-  if(!r)return fresh();const p=JSON.parse(r),f=fresh();return Object.assign(f,p,{opts:Object.assign(f.opts,p.opts||{})})}catch(e){return mem||fresh()}}
+function snapshot(reason,raw){try{const a=JSON.parse(localStorage.getItem(BKEY)||'[]');a.unshift({at:new Date().toISOString(),reason,data:raw});localStorage.setItem(BKEY,JSON.stringify(a.slice(0,3)))}catch(e){}}
+function validState(p){if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('not an object');
+  if(p.kcs!=null&&typeof p.kcs!=='object')throw new Error('kcs is not an object');if(p.done!=null&&!Array.isArray(p.done))throw new Error('done is not a list');return p}
+function upgrade(p){const f=fresh();const s=Object.assign(f,p,{opts:Object.assign(f.opts,p.opts||{})});
+  ['kcs','read','words','att','vocab'].forEach(k=>{if(!s[k]||typeof s[k]!=='object')s[k]={}});if(!Array.isArray(s.done))s.done=[];if(!Array.isArray(s.unlocked))s.unlocked=[];
+  return s}
+function load(){
+  let r=null,from=null;
+  try{r=localStorage.getItem(KEY);from=KEY;if(!r)for(const k of ['latinlab.v9','latinlab.v8','latinlab.v7','latinlab.v6','latinlab.v5','latinlab.v4']){r=localStorage.getItem(k);if(r){from=k;break}}}catch(e){return mem||fresh()}
+  if(!r)return fresh();
+  let p;try{p=validState(JSON.parse(r))}catch(e){SAVE_OK=false;LOAD_RAW=r;LOAD_ERR='Your saved Latin Lab progress could not be read ('+e.message+'). Nothing has been changed or deleted.';return fresh()}
+  const s=upgrade(p);
+  if(p.schema!==SCHEMA){snapshot('before v11 upgrade (from '+from+')',r);
+    s.schema=SCHEMA;s.migrated={from,at:Date.now(),prevSchema:p.schema||null,lessonsDone:s.done.length};s.notice='upgraded';
+    try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+  return s}
 let S=load();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){mem=S}}
+function save(){if(!SAVE_OK){mem=S;return}try{const t=JSON.stringify(S);JSON.parse(t);localStorage.setItem(KEY,t)}catch(e){mem=S}}
 const now=()=>Date.now()+S.off*DAY;
 const dayKey=t=>new Date(t).toLocaleDateString('en-CA');
 function ensure(id){return S.kcs[id]||(S.kcs[id]={box:0,due:0,intro:false})}
@@ -911,7 +944,7 @@ const sentLine=(ts,hl)=>`<div class="lat">${sentHTML(ts,hl)}${spk(sayWords(ts))}
 const B=x=>`<b>${x}</b>`;
 
 const GW={f:'feminine',m:'masculine',n:'neuter'};
-const E=(sp,s)=>{const e=endOf(sp[s],caseOf(sp,s),sp.n[s]);return e?B('-'+e):B('the doer form')};
+const E=(sp,s)=>{const e=endOf(sp[s],caseOf(sp,s),sp.n[s]);return e?B('-'+e):B('the subject form')};
 function dmRem(n,c,num,sp){
   const w=B(nf(n,c,num)),V=B(n),he=dmEN(n,c,num),isP=num==='p';
   if(c==='nom')return isP?`${w} (“${he}”, from ${V}) is plural: it is the doer, and the verb ends in ${B('-nt')} too.`:`${w} is ${V}: “${he}”. It is the one who does it.`;
@@ -947,8 +980,8 @@ function remedyBase(m){
   const dS=VOC[sp.S].d,VE=B(sp.t==='pf'?'-'+EC+'runt':sp.t==='im'?'-bant':'-nt'),subjL=isPr(sp.S)?PRON_NOM[sp.S]:isDm(sp.S)?dmEN(sp.S,'nom',sp.n.S):the(sp.S);
   const Sc=sp.per?persRule(sp):isDm(sp.S)?dmRem(sp.S,'nom',sp.n.S,sp):pl('S')?`${B(w('S'))} ends in ${E(sp,'S')} and the verb ends in ${VE}, so ${the(sp.S,'p')} do it.`
           :dS==='a'?`${B(w('S'))} has no ending, so ${the(sp.S)} does it.`
-          :(dS==='c3'||dS==='n3')?`${B(w('S'))} is the doer form, so ${the(sp.S)} does it.`
-          :`${B(w('S'))} ends in ${E(sp,'S')}, the doer form, so ${the(sp.S)} does it.`;
+          :(dS==='c3'||dS==='n3')?`${B(w('S'))} is the subject form, so ${the(sp.S)} does it.`
+          :`${B(w('S'))} ends in ${E(sp,'S')}, the subject form, so ${the(sp.S)} does it.`;
   const adjs=['S','O'].filter(s=>sp.adj[s]).map(s=>` ${B(nf(sp.adj[s],caseOf(sp,s),sp.n[s],VOC[sp[s]].g))} matches ${B(w(s))} (${GW[VOC[sp[s]].g]}).`).join('');
   switch(sp.frame){
     case'SOV':{
@@ -967,7 +1000,7 @@ function remedyBase(m){
     default:{
       const gS=VOC[sp.S].g;
       const p=sp.P.adj?nf(sp.P.adj,'nom',sp.n.S,gS):nf(sp.P.noun,'nom',sp.n.S);
-      if(!sp.P.adj)return`${B(w('S'))} and ${B(p)} are both in the doer form, and ${B(vf('est',sp.n.S,sp.t))} links them. Latin normally puts what the sentence is about first.`;
+      if(!sp.P.adj)return`${B(w('S'))} and ${B(p)} are both in the subject form, and ${B(vf('est',sp.n.S,sp.t))} links them. Latin normally puts what the sentence is about first.`;
       return`${B(vf('est',sp.n.S,sp.t))} (${pl('S')?'more than one':'one'}) agrees with ${B(w('S'))}, and ${B(p)} matches it (${GW[gS]}, ${pl('S')?'plural':'singular'}).`}
   }
 }
@@ -975,7 +1008,7 @@ const remedyText=m=>remedyBase(m)+tenseNote(m.sp);
 
 /* ---------- item generators ---------- */
 const G={};
-const T=(html,o={})=>({kind:'teach',html,btn:o.btn||'Continue',intro:o.intro||[],say:o.say,chant:o.chant,after:o.after,onGo:o.onGo,eyebrow:o.eyebrow});
+const T=(html,o={})=>({kind:'teach',html,btn:o.btn||'Continue',intro:o.intro||[],say:o.say,chant:o.chant,after:o.after,onGo:o.onGo,eyebrow:o.eyebrow,cur:o.cur});
 
 function wordPool(w){
   const kw=knownWords().filter(x=>x!==w),same=kw.filter(x=>VOC[x].pos===VOC[w].pos);
@@ -1186,7 +1219,7 @@ G.arrow=(fix={})=>{
 };
 
 /* typed endings */
-const LBL={nom_s:'one-doer form',gen_s:'“of” form',dat_s:'“to / for” form',acc_s:'one-receiver form',abl_s:'“with / by” form',nom_p:'many-doers form',acc_p:'many-receivers form',dat_p:'“to / for many” form',abl_p:'“with / by many” form'};
+const LBL={nom_s:'subject form (one)',gen_s:'“of” form',dat_s:'“to / for” form',acc_s:'one-receiver form',abl_s:'“with / by” form',nom_p:'subject form (many)',acc_p:'many-receivers form',dat_p:'“to / for many” form',abl_p:'“with / by many” form'};
 function formDesc(lemma,ty){
   const V=VOC[lemma];
   if(V.pos==='v'){
@@ -1223,7 +1256,7 @@ function whyTok(t,sp){
     return t.num==='p'?`More than one is doing it, so the verb ends in ${B('-nt')}.`:`One is doing it, so the verb ends in ${B('-t')}.`;
   }
   if(t.k==='p')return'';
-  const e0=endOf(t.n,t.c,t.num,t.g),e=e0?B('-'+e0):B('the doer form');
+  const e0=endOf(t.n,t.c,t.num,t.g),e=e0?B('-'+e0):B('the subject form');
   if(t.k==='a'){
     const slot=t.role==='P'?'S':t.role[0];
     const nw=t.role==='P'?nf(sp.S,'nom',sp.n.S):nf(sp[slot],caseOf(sp,slot),sp[slot]&&sp.n[slot]);
@@ -1232,13 +1265,13 @@ function whyTok(t,sp){
   }
   if(t.role==='A')return prepRule(sp);
   const nm=the(t.n,t.num),cl=VOC[t.n].d;
-  if(t.role==='P')return`${cap(nm)} says what the subject is, so it takes the doer form${t.num==='p'?': '+e:cl==='a'?' (no ending to add)':e0?': '+e:' (the dictionary word)'}.`;
+  if(t.role==='P')return`${cap(nm)} says what the subject is, so it takes the subject form${t.num==='p'?': '+e:cl==='a'?' (no ending to add)':e0?': '+e:' (the dictionary word)'}.`;
   if(t.num==='p'&&t.c==='nom')return`More than one ${VOC[t.n].en} does it, so it ends in ${e}.`;
   if(t.num==='p'&&t.c==='acc')return`More than one ${VOC[t.n].en} gets the action, so it ends in ${e}.`;
-  if(t.c==='acc')return isNeutCls(cl)?`${cap(nm)} is a neuter word, so the receiver form looks the same as the doer form: ${B(t.w)}.`:`${cap(nm)} gets the action, so it ends in ${B('-m')} (${e}).`;
+  if(t.c==='acc')return isNeutCls(cl)?`${cap(nm)} is a neuter word, so the receiver form looks the same as the subject form: ${B(t.w)}.`:`${cap(nm)} gets the action, so it ends in ${B('-m')} (${e}).`;
   if(t.c==='gen')return`${cap(nm)} is the owner (“of”), so it ends in ${e}.`;
   if(t.c==='dat')return`${cap(nm)} is the receiver (“to / for”), so it ends in ${e}.`;
-  if(isNeutCls(cl))return`${cap(nm)} is a neuter word, so the doer form is ${B(t.w)}.`;
+  if(isNeutCls(cl))return`${cap(nm)} is a neuter word, so the subject form is ${B(t.w)}.`;
   if(cl==='c3')return`${cap(nm)} does the action, so it takes the dictionary form: ${B(t.w)}.`;
   return cl==='a'?`${cap(nm)} does the action, so there is no ending to add.`:`${cap(nm)} does the action, so it ends in ${e}.`;
 }
@@ -1306,7 +1339,7 @@ G.dictate=(fix={})=>{
     });
   }else if(pos==='p'||pos==='x'||pos==='rl'||pos==='cj')cands.push({f:lemma,kc:[],tag:'p'});
   else if(pos==='dm'){
-    const CW={nom:'doer',acc:'receiver',gen:'owner',dat:'to / for',abl:'with / by'};
+    const CW={nom:'subject',acc:'receiver',gen:'owner',dat:'to / for',abl:'with / by'};
     Object.keys(VOC[lemma].f).forEach(key=>{const[c,num]=key.split('_');if(!okNoun(lemma,c,num))return;
       const f=VOC[lemma].f[key];if(cands.some(x=>x.f===f))return;
       cands.push({f,kc:clsKCs('dm',c,num),g:`${dmEN(lemma,c,num)} (${CW[c]}${num==='p'?', many':''})`,tag:'dm'})});
@@ -1397,8 +1430,8 @@ G.aeRole=(fix={})=>{
   else if(kind==='dat'){m=mk({per:null,frame:'SDOV',D:aN(),dn:'s'});role='D'}
   else{m=mk({per:null,frame:'SOV',S:aN(),sn:'p',adj:{S:null,O:null},hl:false});role='S'}
   const sp=m.sp,t=m.ts.find(x=>x.role===role),n=sp[role];
-  const opts=[{t:`of ${the(n)}`,ok:kind==='gen',tag:'ae'},{t:`to / for ${the(n)}`,ok:kind==='dat',tag:'ae'}];
-  if(k.pl)opts.push({t:`${the(n,'p')} (more than one, doing it)`,ok:kind==='pl',tag:'ae'});
+  const opts=[{t:`of ${the(n)} (whose)`,ok:kind==='gen',tag:'ae'},{t:`to / for ${the(n)}`,ok:kind==='dat',tag:'ae'}];
+  if(k.pl)opts.push({t:`${the(n,'p')}, doing it`,ok:kind==='pl',tag:'ae'});
   const rule={gen:`The verb is ${B(sp.v)}, not ${B('dat')}, and it is singular, so ${B(t.w)} says whose: ${B('of '+the(n))}.`,
     dat:`The verb is ${B('dat')} (gives), so ${B(t.w)} is the receiver: ${B('to '+the(n))}.`,
     pl:`The verb ends in ${B('-nt')}: more than one is doing it, so ${B(t.w)} is the plural subject: ${B(the(n,'p'))}.`}[kind];
@@ -1421,11 +1454,11 @@ G.endRole=(fix={})=>{
   const sp=m.sp,t=m.ts.find(x=>x.role===role),n=sp[role];
   const opts=[];
   if(kind==='gen2'||kind==='pl2'){
-    opts.push({t:`of ${the(n)}`,ok:kind==='gen2',tag:'end'});
-    if(k.pl2)opts.push({t:`${the(n,'p')} (more than one, doing it)`,ok:kind==='pl2',tag:'end'});
+    opts.push({t:`of ${the(n)} (whose)`,ok:kind==='gen2',tag:'end'});
+    if(k.pl2)opts.push({t:`${the(n,'p')}, doing it`,ok:kind==='pl2',tag:'end'});
     opts.push({t:`to / for ${the(n)}`,ok:false,tag:'end'});
   }else{
-    opts.push({t:`to / for ${the(n)}`,ok:kind==='dat2',tag:'end'},{t:`with ${the(n)}`,ok:kind==='abl2',tag:'end'},{t:`of ${the(n)}`,ok:false,tag:'end'});
+    opts.push({t:`to / for ${the(n)}`,ok:kind==='dat2',tag:'end'},{t:`along with ${the(n)}`,ok:kind==='abl2',tag:'end'},{t:`of ${the(n)} (whose)`,ok:false,tag:'end'});
   }
   const rule={gen2:`The verb is ${B(sp.v)}, not ${B('dat')}, and it is singular, so ${B(t.w)} says whose: ${B('of '+the(n))}.`,
     pl2:`The verb ends in ${B('-nt')}: more than one is doing it, so ${B(t.w)} is the plural subject: ${B(the(n,'p'))}.`,
@@ -1519,7 +1552,7 @@ G.end3Role=(fix={})=>{
   else if(kind==='dat3'){m=mk({per:null,frame:'SDOV',D:N,dn:'s'});role='D'}
   else{m=mk({per:null,frame:'SCV',prep:'cum',acase:'abl',A:N,an:'s'});role='A'}
   const sp=m.sp,t=m.ts.find(x=>x.role===role),n=sp[role];
-  const opts=[{t:`of ${the(n)}`,ok:kind==='gen3',tag:'end'},{t:`to / for ${the(n)}`,ok:kind==='dat3',tag:'end'},{t:`with ${the(n)}`,ok:kind==='abl3',tag:'end'}];
+  const opts=[{t:`of ${the(n)} (whose)`,ok:kind==='gen3',tag:'end'},{t:`to / for ${the(n)}`,ok:kind==='dat3',tag:'end'},{t:`along with ${the(n)}`,ok:kind==='abl3',tag:'end'}];
   const rule={gen3:`${B(t.w)} ends in ${B('-is')}: that means ${B('of '+the(n))}.`,
     dat3:`${B(t.w)} ends in ${B('-'+IC)} and the verb is ${B(vf('dat',sp.n.S,sp.t))}: that means ${B('to '+the(n))}.`,
     abl3:`${B('cum')} comes first and ${B(t.w)} ends in ${B('-e')}: that means ${B('with '+the(n))}.`}[kind];
@@ -1601,7 +1634,7 @@ G.dmRole=(fix={})=>{
   else if(kind==='abl'){m=mk({frame:'SCV',prep:'cum',acase:'abl',A:d,an:'s',per:null,hl:true});role='A'}
   else{m=mk({frame:'SOV',S:d,sn:'p',on:'s',O:pick(k.nouns.filter(n=>okNoun(n,'acc','s')&&n!==d)),adj:{S:null,O:null},per:null,hl:true});role='S'}
   const sp=m.sp,t=m.ts.find(x=>x.role===role),n=sp[role],c=role==='S'?'nom':role==='G'?'gen':role==='D'?'dat':'abl';
-  const opts=[{t:`his / her / its`,ok:kind==='gen',tag:'end'},{t:`to ${dmEN(n,'dat')}`,ok:kind==='dat',tag:'end'},{t:`with ${dmEN(n,'abl')}`,ok:kind==='abl',tag:'end'}];
+  const opts=[{t:`his / her / its`,ok:kind==='gen',tag:'end'},{t:`to / for ${dmEN(n,'dat')}`,ok:kind==='dat',tag:'end'},{t:`along with ${dmEN(n,'abl')}`,ok:kind==='abl',tag:'end'}];
   if(k.ispl)opts.push({t:'they',ok:kind==='pl',tag:'end'});
   const rule={gen:`${B(t.w)} means “${dmEN(n,'gen')}” (of him / her / it). It does not change for gender.`,
     dat:`The verb is ${B(vf('dat',sp.n.S,sp.t))} (gives), so ${B(t.w)} means ${B('to '+dmEN(n,'dat'))}.`,
@@ -2043,7 +2076,7 @@ function whoQsP(sp){
 function whyP(t,sp){
   if(t.role==='P')return`The participle ${B(VOC[t.n].en)} must match ${B(nf(sp.S,'nom',sp.n.S))}: ${GW[t.g]}, ${t.num==='p'?'plural':'singular'}, so it takes ${B('-'+endOf(t.n,'nom',t.num,t.g)||'the doer form')}.`;
   if(t.role==='V')return`With a participle, ${B('est')} (one) or ${B('sunt')} (many) makes the past passive: ${B(t.w)}.`;
-  if(t.role==='S')return`${cap(the(t.n,t.num))} is the one it happened to. It is in the nominative (the doer form): ${B(t.w)}.`;
+  if(t.role==='S')return`${cap(the(t.n,t.num))} is the one it happened to. It is the subject, in the nominative (the subject form), even though it did not do the action: ${B(t.w)}.`;
   if(t.role==='W')return`“by” is ${B('\u0101')} before a consonant and ${B('ab')} before a vowel or h.`;
   if(t.role==='A')return`After ${B('\u0101 / ab')} the noun goes in the ablative: ${B(t.w)} (${B('-'+endOf(t.n,'abl','s'))}).`;
   return'';
@@ -2348,10 +2381,10 @@ function whyR(t,sp){
   if(t.role==='Rq')return`${B(t.w)} matches ${B(nf(R.A,R.m==='1'?'nom':'acc',R.nA))} in gender (${GWR[t.g]}) and number; its case shows its job in its own clause: ${R.rt==='n'?'doer, so quī / quae / quod':'receiver, so quem / quam / quod (quōs / quās for many)'}.`;
   if(t.role==='Rv'){const nr=R.rt==='n'?R.nA:R.nC;return`The verb of the relative clause agrees with its doer (${nr==='p'?'many':'one'}): ${B(t.w)}.`}
   if(t.role==='V')return`The main verb agrees with the main doer: ${B(t.w)}.`;
-  if(t.role==='A')return`${cap(the(t.n,t.num))} is ${R.m==='1'?'the main doer, so the doer form':'what the main verb acts on, so the receiver form'}: ${B(t.w)}.`;
-  if(t.role==='S')return`${cap(the(t.n,t.num))} does the main action, so it takes the doer form: ${B(t.w)}.`;
+  if(t.role==='A')return`${cap(the(t.n,t.num))} is ${R.m==='1'?'the main subject, so the subject form':'what the main verb acts on, so the receiver form'}: ${B(t.w)}.`;
+  if(t.role==='S')return`${cap(the(t.n,t.num))} does the main action, so it takes the subject form: ${B(t.w)}.`;
   if(t.role==='O')return`${cap(the(t.n,t.num))} gets the main action, so it takes the receiver form: ${B(t.w)}.`;
-  if(t.role==='Rs')return`${cap(the(t.n,t.num))} does the action inside the relative clause, so it takes the doer form: ${B(t.w)}.`;
+  if(t.role==='Rs')return`${cap(the(t.n,t.num))} does the action inside the relative clause, so it takes the subject form: ${B(t.w)}.`;
   if(t.role==='Ro')return`${cap(the(t.n,t.num))} gets the action inside the relative clause, so it takes the receiver form: ${B(t.w)}.`;
   return'';
 }
@@ -2564,7 +2597,7 @@ function whyU(t,sp){
     return`The present subjunctive of ${B(U.v1)} is ${B(t.w)}.`;
   }
   if(t.role==='V')return`The main verb agrees with the main doer: ${B(t.w)}.`;
-  if(t.role==='S'||t.role==='Cs')return`${cap(the(t.n,t.num))} is the doer, so it takes the doer form: ${B(t.w)}.`;
+  if(t.role==='S'||t.role==='Cs')return`${cap(the(t.n,t.num))} is the subject, so it takes the subject form: ${B(t.w)}.`;
   return`${cap(the(t.n,t.num))} gets the action, so it takes the receiver form: ${B(t.w)}.`;
 }
 function subU(t,sp){
@@ -2651,7 +2684,7 @@ G.usRole=(fix={})=>{
   else if(kind==='pl'){N=fix.n||pick(an);m=mk({frame:'SOV',S:N,sn:'p',on:'s',per:null,adj:{S:null,O:null},hl:true});role='S'}
   else{N=fix.n||pick(all);m=mk({frame:'SOV',O:N,on:'p',sn:'s',per:null,adj:{S:null,O:null},hl:true});role='O'}
   const sp=m.sp,t=m.ts.find(x=>x.role===role),n=sp[role];
-  const opts=[{t:`of ${the(n)}`,ok:kind==='gen',tag:'end'},{t:`${the(n,'p')} (many, doing it)`,ok:kind==='pl',tag:'end'},{t:`${the(n,'p')} (many, getting it)`,ok:kind==='acc',tag:'end'}];
+  const opts=[{t:`of ${the(n)} (whose)`,ok:kind==='gen',tag:'end'},{t:`${the(n,'p')}, doing it`,ok:kind==='pl',tag:'end'},{t:`${the(n,'p')}, getting it`,ok:kind==='acc',tag:'end'}];
   const rule={gen:`Beside another noun in the receiver form, ${B(t.w)} says whose: ${B('of '+the(n))}.`,
     pl:`The verb ends in ${B('-nt')}, so ${B(t.w)} is the plural subject: ${B(the(n,'p'))} doing it.`,
     acc:`The verb is singular and another noun does the action, so ${B(t.w)} is the plural receiver: ${B(the(n,'p'))} getting it.`}[kind];
@@ -2750,7 +2783,7 @@ function ppChart(){
 function relChart(){
   const k=K(),G3=['m','f','n'],cell=(c,num,g)=>{const f=nf('qui',c,num,g);return`${esc(f)}${spk([f])}`};
   const row=(label,c,num,flag,gs)=>`<tr><td class="c">${label}</td>${G3.map(g=>`<td>${flag&&gs.includes(g)?cell(c,num,g):'<span class="un">—</span>'}</td>`).join('')}</tr>`;
-  return`<table class="chart"><tr><th></th><th>Masc.</th><th>Fem.</th><th>Neuter</th></tr>${row('who (doer)','nom','s',k.rel,G3)}${row('whom (receiver)','acc','s',k.relacc,G3)}${row('who, many','nom','p',k.relpl,['m','f'])}${row('whom, many','acc','p',k.relpl,['m','f'])}</table>
+  return`<table class="chart"><tr><th></th><th>Masc.</th><th>Fem.</th><th>Neuter</th></tr>${row('who (subject)','nom','s',k.rel,G3)}${row('whom (receiver)','acc','s',k.relacc,G3)}${row('who, many','nom','p',k.relpl,['m','f'])}${row('whom, many','acc','p',k.relpl,['m','f'])}</table>
   <div class="gloss">Gender and number come from the <b>antecedent</b> (the noun just before). The case comes from the quī clause’s own job.</div>`;
 }
 function sjChart(){
@@ -2832,7 +2865,7 @@ const LESSONS=[
 {id:2,title:'Who gets the action?',min:9,steps:()=>[
   T(`<h2>Lesson 2 · Who gets the action?</h2><p>One idea today: how Latin shows who <b>does</b> something and who <b>receives</b> it.</p>`,{btn:'Begin'}),
   T(()=>`<h2>Same words. Different endings.</h2>${H('puella '+hm('poetam')+' amat.','The girl loves the poet.')}${H('poeta '+hm('puellam')+' amat.','The poet loves the girl.')}<p>Look at the ends of the words. ${spk(['puella','poetam','amat'])}</p>`,{btn:'Next',say:['puella','poetam','amat']}),
-  T(`<h2>The rule</h2><table class="tbl"><tr><th>Ending</th><th>Job</th></tr><tr><td>puella</td><td>does the action</td></tr><tr><td>puella<span class="m">m</span></td><td>gets the action</td></tr></table><p>A word ending in <b style="color:var(--acc)">-m</b> is the one the action happens to.</p>`,{intro:['r:acc'],btn:'Practise'}),
+  T(`<h2>The rule</h2><table class="tbl"><tr><th>Ending</th><th>Job</th></tr><tr><td>puella</td><td>does the action</td></tr><tr><td>puella<span class="m">m</span></td><td>gets the action</td></tr></table><p>A word ending in <b style="color:var(--acc)">-m</b> is the one the action happens to.</p><p>The word without the <b>-m</b> is the <b>subject</b>. Here the subject does the action. (Later you will meet sentences where the subject is described, or has something done to it, so “subject” is the safer name.)</p>`,{intro:['r:acc'],btn:'Practise'}),
   ()=>G.tap({frame:'SOV',S:'puella',O:'poeta',v:'amat',order:'SOV',idx:1,hl:true}),
   ()=>G.tap({frame:'SOV',S:'poeta',O:'puella',v:'amat',order:'SOV',idx:1,hl:true}),
   ()=>G.who({frame:'SOV',S:'poeta',O:'puella',v:'videt',order:'SOV',idx:0,hl:true}),
@@ -3240,7 +3273,7 @@ const LESSONS=[
   mcLat2En('dux',['homo','rex']),mcEn2Lat('homo',['dux','miles']),()=>G.hearWord('homo',['dux','rex','miles']),
   T(()=>`<h2>The doer is the dictionary word. The receiver ends in -em.</h2>${H('rex '+hx('mīlit','em')+' videt.','The king sees the soldier.')}${H('miles '+hx('rēg','em')+' videt.','The soldier sees the king.')}
     <table class="tbl"><tr><th></th><th>rex</th><th>miles</th><th>dux</th></tr><tr><td>does it</td><td>rex</td><td>miles</td><td>dux</td></tr><tr><td>gets it</td><td>rēg<span class="m">em</span></td><td>mīlit<span class="m">em</span></td><td>duc<span class="m">em</span></td></tr></table>
-    <div class="rule">These nouns have <b>no doer ending</b>: you learn the doer form as the word itself. The receiver is the <b>stem + -em</b>, and the stem is not always the word minus a letter (<i>rex</i> → <i>rēg-</i>, <i>miles</i> → <i>mīlit-</i>). ${spk(['rex','mīlitem','videt'])}</div>`,{intro:['r:c3'],btn:'Practise',say:['rex','mīlitem','videt']}),
+    <div class="rule">These nouns have <b>no subject ending</b>: you learn the subject form as the word itself. The receiver is the <b>stem + -em</b>, and the stem is not always the word minus a letter (<i>rex</i> → <i>rēg-</i>, <i>miles</i> → <i>mīlit-</i>). ${spk(['rex','mīlitem','videt'])}</div>`,{intro:['r:c3'],btn:'Practise',say:['rex','mīlitem','videt']}),
   ()=>G.tap(f1({frame:'SOV',S:'rex',O:'miles',v:'videt',order:'SOV',idx:1,hl:true})),
   ()=>G.who(f1({frame:'SOV',S:'dux',O:'rex',v:'amat',order:'SOV',idx:0,hl:true})),
   ()=>G.read(f1({frame:'SOV',S:'homo',O:'dux',v:'laudat',order:'SOV',hl:true})),
@@ -4726,7 +4759,7 @@ let WS=null;
 function wStart(kind){
   const q=[];
   if(kind==='new'){wNew(8).forEach(k=>{q.push({teach:k});q.push(wItem(k,'la2en'))})}
-  else wDue().slice(0,12).forEach(k=>q.push(wItem(k)));
+  else wDue().slice(0,12).forEach(k=>q.push(S.words[k].box>=2&&Math.random()<.45?{typed:1,key:k}:wItem(k)));
   if(!q.length)return renderWords();
   WS={q,total:q.length,done:0,wrong:0,right:0,newKeys:kind==='new'?wNew(8):[],kind};
   wNext();
@@ -4746,6 +4779,7 @@ function wNext(){
     WS.done++;$('#wgo').onclick=()=>{S.words[it.teach]=S.words[it.teach]||{box:0,due:now()+INT[0]*DAY,n:0};save();wNext()};
     return;
   }
+  if(it.typed)return wTyped(it);
   const first=!it.retry;
   wFrame(`${it.prompt}<p style="margin:6px 0 0">${it.sub}</p><div class="opts">${it.options.map((o,i)=>`<button class="opt" data-i="${i}"><span class="k">${i+1}</span><span>${esc(o.t)}</span></button>`).join('')}</div><div id="fb"></div><div id="act" style="margin-top:12px"></div>`,it.retry?'Try it again':'Retrieval');
   const btns=[...app.querySelectorAll('.opt')];let locked=false;
@@ -4778,14 +4812,16 @@ function renderWords(){
   const known=wKnown(),due=wDue(),left=WORDKEYS.length-known.length;
   const strong=known.filter(k=>S.words[k].box>=3).length;
   const byT=t=>known.filter(k=>WORDK[k].t===t).length;
-  app.innerHTML=`<div class="top"><h1>Words</h1><button class="link" id="back">Back</button></div>
-  <p class="mute sans" style="font-size:14px">Common words from Caesar’s <i>Gallic War</i>, learned by recognition only. No new grammar: you will meet their endings later, but you can already read the grammar around them. Practice a few minutes a day, separate from the lessons.</p>
+  app.innerHTML=`<div class="top"><h1>Vocabulary</h1><button class="link" id="back">Back</button></div>
+  ${lessonWordsCard()}
+  <h3>Caesar’s words</h3>
+  <p class="mute sans" style="font-size:14px">Common words from Caesar’s <i>Gallic War</i>, learned mainly by recognition. No new grammar: you will meet their endings later, but you can already read the grammar around them. Practice a few minutes a day, separate from the lessons.</p>
   <div class="card"><div class="stat"><div><b>${known.length}</b><span>of ${WORDKEYS.length} met</span></div><div><b>${strong}</b><span>well known</span></div><div><b>${due.length}</b><span>due now</span></div></div>
     <div class="chips" style="margin-top:12px"><span class="chip s3">${byT('n')} nouns</span><span class="chip s3">${byT('v')} verbs</span><span class="chip s3">${byT('a')} describing words</span><span class="chip s3">${byT('p')} little words</span></div></div>
   <div class="card"><div class="row">${due.length?`<button class="btn" id="wrev">Review ${Math.min(due.length,12)} due</button>`:''}${left?`<button class="btn ${due.length?'sec':''}" id="wnew">Learn ${Math.min(8,left)} new words</button>`:''}</div>
   ${!due.length&&!left?'<p>You have met every word. Reviews return on schedule.</p>':''}${!due.length&&left&&known.length?'<p class="mute sans" style="font-size:14px;margin-top:10px">Nothing is due. A new batch of eight is about a five-minute session.</p>':''}</div>
   <h3>Words you have met</h3><div class="card"><div class="chips">${known.length?known.sort((a,b)=>S.words[a].box-S.words[b].box).map(k=>`<span class="chip s${S.words[k].box}" title="${esc(WORDK[k].en)}">${esc(WORDK[k].la)}</span>`).join(''):'<span class="mute sans" style="font-size:14px">None yet.</span>'}</div></div>`;
-  $('#back').onclick=renderHome;const r=$('#wrev');if(r)r.onclick=()=>wStart('due');const n=$('#wnew');if(n)n.onclick=()=>wStart('new');
+  $('#back').onclick=renderHome;const lw=$('#lwgo');if(lw)lw.onclick=vocabStart;const r=$('#wrev');if(r)r.onclick=()=>wStart('due');const n=$('#wnew');if(n)n.onclick=()=>wStart('new');
 }
 
 /* ---------- session engine ---------- */
@@ -4896,13 +4932,14 @@ function reviewItem(id){
   return it;
 }
 
-function startSession({lesson,reviews,extra}){
-  const queue=[];
+function startSession({lesson,reviews,extra,custom,label,vocab,retry,fix}){
+  const queue=[];reviews=reviews||[];
   shuffle(reviews).forEach(id=>queue.push(reviewItem(id)));
-  (lesson?lesson.steps():[]).forEach(s=>queue.push(s));
+  (lesson?lessonSteps(lesson):[]).forEach(s=>queue.push(s));
+  (custom||[]).forEach(s=>queue.push(s));
   const total=queue.reduce((n,st)=>n+(st.kind==='drill'?(st.n||st.streak):1),0);
   SS={queue,inject:[],drill:null,res:{},lesson,extra:!!extra,start:Date.now(),total,doneUnits:0,
-      first:{ok:0,n:0},shownAt:0,cur:null,unmastered:[],key:null};
+      first:{ok:0,n:0},shownAt:0,cur:null,unmastered:[],unmKCs:[],key:null,jobs:{},label:label||null,vocab:!!vocab,retry:retry==null?null:retry,fix:fix||null};
   next();
 }
 function next(){
@@ -4920,8 +4957,8 @@ function drillNext(){
   const fin=st.n?d.tries>=st.n:d.streak>=st.streak;
   if(fin){SS.doneUnits+=st.n||st.streak;SS.drill=null;return next()}
   if(!st.n&&d.tries>=st.max){
-    SS.doneUnits+=st.streak;SS.unmastered.push(st.label);SS.drill=null;
-    return show(T(`<h2>Still a little shaky</h2><p>That is normal. This will come back soon, spaced out, which is how it becomes durable.</p>`,{btn:'Continue'}));
+    SS.doneUnits+=st.streak;SS.unmastered.push(st.label);if(d.kcs)SS.unmKCs.push(...d.kcs);SS.drill=null;
+    return show(T(`<h2>Not secure yet</h2><p>That is normal, and useful to know. Carry on with the lesson. At the end you will get a short reteach of the part that went wrong, then another go.</p>`,{btn:'Continue'}));
   }
   let it=null,guard=0;
   do{try{it=st.gen()}catch(e){console.error('drill generator failed',e);it=null}guard++}while((!it||(!audioOn()&&isListen(it)))&&guard<40);
@@ -4929,11 +4966,13 @@ function drillNext(){
   it.fromDrill=true;show(it);
 }
 function record(item,ok,rt){
-  if(item.retry||SS.extra||!item.kcs)return;
+  if(item.retry||!item.kcs)return;
+  if(item.job){const j=SS.jobs[item.job]||(SS.jobs[item.job]={ok:0,n:0});j.n++;if(ok)j.ok++}
   SS.first.n++;if(ok)SS.first.ok++;
   item.kcs.forEach(id=>{const r=SS.res[id]||(SS.res[id]={ok:0,bad:0,slow:0});if(ok){r.ok++;if(item.review&&rt>12000)r.slow++}else r.bad++});
 }
 function finalizeKCs(){
+  if(SS.extra)return;
   Object.entries(SS.res).forEach(([id,r])=>{
     const k=ensure(id);if(!k.intro)return;
     if(r.bad===0){k.box=r.slow>r.ok/2?k.box:Math.min(k.box+1,INT.length-1)}
@@ -4942,17 +4981,34 @@ function finalizeKCs(){
     k.due=now()+INT[k.box]*DAY;
   });save();
 }
+function weakestKC(res,pref){
+  const rows=Object.entries(res).filter(([id,r])=>r.bad>0&&isKnown(id)&&(!pref||pref.includes(id)));
+  rows.sort((a,b)=>(a[0].startsWith('r:')?0:1)-(b[0].startsWith('r:')?0:1)||a[1].ok/(a[1].ok+a[1].bad)-b[1].ok/(b[1].ok+b[1].bad));
+  return rows.length?rows[0][0]:null}
+function cpResult(L){
+  const f=SS.first,acc=f.n?f.ok/f.n:1;
+  const weakJobs=Object.entries(SS.jobs).filter(([j,r])=>r.n>=3&&r.ok/r.n<L.cp.job).map(([j])=>j);
+  return{pass:acc>=L.cp.overall&&!weakJobs.length,acc,weakJobs}}
 function finish(complete){
   stopAudio();finalizeKCs();
   const before=S.unlocked.slice();
   STORIES.forEach(s=>{if(readable(s)&&!S.unlocked.includes(s.id))S.unlocked.push(s.id)});
   const newStories=STORIES.filter(s=>S.unlocked.includes(s.id)&&!before.includes(s.id));
-  let lessonDone=null;
-  if(complete&&SS.lesson){if(!S.done.includes(SS.lesson.id))S.done.push(SS.lesson.id);S.lastLessonDay=today();lessonDone=SS.lesson}
-  if(complete&&!SS.extra){S.doneDay=today();S.sessions++}
+  let lessonDone=null,failed=null;
+  if(complete&&SS.lesson){
+    const L=SS.lesson,cp=L.cp?cpResult(L):null;
+    const pass=!SS.unmastered.length&&(!cp||cp.pass);
+    if(pass){if(!S.done.includes(L.id))S.done.push(L.id);S.lastLessonDay=today();lessonDone=L;delete S.att[L.id]}
+    else{S.att[L.id]=(S.att[L.id]||0)+1;
+      const pref=SS.unmKCs.length?SS.unmKCs:null;
+      failed={lesson:L,att:S.att[L.id],labels:SS.unmastered.slice(),kc:weakestKC(SS.res,pref)||weakestKC(SS.res),cp}}
+  }
+  if(SS.vocab)Object.entries(SS.res).forEach(([id,r])=>{if(!id.startsWith('w:'))return;const w=id.slice(2),v=S.vocab[w]||(S.vocab[w]={box:0,due:0,n:0});v.n++;
+    if(r.bad===0){v.box=Math.min(v.box+1,INT.length-1)}else v.box=0;v.due=now()+INT[v.box]*DAY});
+  if(complete&&!SS.extra&&!failed){S.doneDay=today();S.sessions++}
   save();
   const mins=Math.max(1,Math.round((Date.now()-SS.start)/60000));
-  const sum={complete,lessonDone,newStories,mins,first:SS.first,unm:SS.unmastered,extra:SS.extra};
+  const sum={complete,lessonDone,failed,newStories,mins,first:SS.first,unm:SS.unmastered,extra:SS.extra,label:SS.label,retry:SS.retry,fix:SS.fix,vocab:SS.vocab};
   SS=null;
   if(complete)renderSummary(sum);else renderHome();
 }
@@ -4966,7 +5022,7 @@ function frame(inner,eyebrow){
   <div class="card"><div class="eyebrow">${esc(eyebrow)}</div>${inner}</div>`;
   $('#quit').onclick=()=>{if(confirm('End this session? Progress on answered items is kept.'))finish(false)};
 }
-const eyebrowFor=it=>it.eyebrow||(SS.lesson?`Lesson ${SS.lesson.id} · ${SS.lesson.title}`:'Practice');
+const eyebrowFor=it=>it.eyebrow||(SS.lesson?`${LN(SS.lesson)} · ${SS.lesson.title}`:SS.label||'Practice');
 function show(it){
   SS.cur=it;SS.shownAt=Date.now();SS.key=null;stopAudio();it._sid=(window.__sid=(window.__sid||0)+1);
   ({teach:showTeach,mc:showMC,tap:showTap,type:showType,tiles:showTiles,arrow:showArrow})[it.kind](it);
@@ -4975,7 +5031,7 @@ function show(it){
 function showTeach(it){
   it.intro.forEach(introduce);
   const html=typeof it.html==='function'?it.html():it.html;
-  frame(`${html}<div style="margin-top:18px"><button class="btn" id="go">${esc(it.btn)}</button></div>`,eyebrowFor(it));
+  frame(`${html}${it.cur?`<details class="cur"><summary>Curious? ${it.cur.t}</summary><div>${it.cur.x}</div></details>`:''}<div style="margin-top:18px"><button class="btn" id="go">${esc(it.btn)}</button></div>`,eyebrowFor(it));
   if(it.after)it.after();
   $('#go').onclick=()=>{if(it.onGo)it.onGo();next()};
 }
@@ -5014,6 +5070,7 @@ function tagNote(it,tag){
 }
 function resolve(it,ok,payload){
   clearTimeout(advTimer);
+  if(!ok&&it.fromDrill&&SS.drill&&it.kcs){SS.drill.kcs=(SS.drill.kcs||[]).concat(it.kcs)}
   const rt=Date.now()-SS.shownAt;
   record(it,ok,rt);
   if(it.fromDrill){SS.drill.tries++;SS.drill.streak=ok?SS.drill.streak+1:0}
@@ -5145,17 +5202,18 @@ function renderHome(){
   let todayCard;
   if(p.doneToday&&!(p.lessonOK&&p.nl&&S.pacing==='explore')){
     todayCard=`<div class="eyebrow">Today</div><h2>Finished for today.</h2>
-    <p>Your next useful practice is <b>tomorrow</b>${p.dueTomorrow?` (${p.dueTomorrow} retrieval${p.dueTomorrow>1?'s':''} due${p.nl?`, then Lesson ${p.nl.id}`:''})`:''}. Practising more now would help less than waiting.</p>
-    <div class="row" style="margin-top:12px">${p.nl?`<button class="btn sec" id="early">Start Lesson ${p.nl.id} now anyway</button>`:''}<button class="link" id="extra">Extra practice (won’t change the schedule)</button></div>`;
+    <p>Your next useful practice is <b>tomorrow</b>${p.dueTomorrow?` (${p.dueTomorrow} retrieval${p.dueTomorrow>1?'s':''} due${p.nl?`, then ${LN(p.nl)}`:''})`:''}. Practising more now would help less than waiting.</p>
+    <div class="row" style="margin-top:12px">${p.nl?`<button class="btn sec" id="early">Start ${LN(p.nl)} now anyway</button>`:''}<button class="link" id="extra">Extra practice (won’t change the schedule)</button></div>`;
   }else if(!p.lessonOK&&!p.due.length){
-    todayCard=`<div class="eyebrow">Today</div><h2>${p.nl?'Nothing due.':'All prototype lessons complete.'}</h2><p>${p.nl?`Lesson ${p.nl.id} opens tomorrow.`:'Reviews will return on schedule.'}</p>`;
+    todayCard=`<div class="eyebrow">Today</div><h2>${p.nl?'Nothing due.':'All prototype lessons complete.'}</h2><p>${p.nl?`${LN(p.nl)} opens tomorrow.`:'Reviews will return on schedule.'}</p>`;
   }else{
     const rev=Math.min(p.due.length,8),l=p.lessonOK?p.nl:null;
     todayCard=`<div class="eyebrow">Today</div><h2>Today’s Latin · about ${estMin(rev,l)} min</h2>
-    <p>${rev?`${rev} retrieval${rev>1?'s':''} due`:''}${rev&&l?' · ':''}${l?`Lesson ${l.id}: ${esc(l.title)}`:''}</p><button class="btn" id="begin">Begin</button>`;
+    <p>${rev?`${rev} retrieval${rev>1?'s':''} due`:''}${rev&&l?' · ':''}${l?`${LN(l)}: ${esc(l.title)}`:''}</p><button class="btn" id="begin">Begin</button>`;
   }
-  app.innerHTML=`<div class="top"><h1>Latin Lab</h1><div class="row"><button class="link" id="chart">Endings</button><button class="link" id="words">Words</button><button class="link" id="lib">Library</button><button class="link" id="set">Settings</button></div></div>
-  <div class="card">${todayCard}</div>
+  app.innerHTML=`<div class="top"><h1>Latin Lab</h1><div class="row"><button class="link" id="chart">Endings</button><button class="link" id="words">Vocabulary</button><button class="link" id="lib">Library</button><button class="link" id="set">Settings</button></div></div>
+  ${homeBanner()}<div class="card">${todayCard}</div>
+  ${toolsHTML()}
   <h3>Your Latin</h3>
   <div class="card"><div class="stat"><div><b>${wk}</b><span>words</span></div><div><b>${patt}</b><span>patterns</span></div><div><b>${libPct()}%</b><span>Library readable</span></div><div><b>${wKnown().length}</b><span>Caesar words</span></div></div>
     <div class="chips" style="margin-top:16px">${strengthChips()}</div></div>
@@ -5164,21 +5222,19 @@ function renderHome(){
   $('#lib').onclick=renderLibrary;$('#set').onclick=renderSettings;$('#chart').onclick=renderChart;$('#words').onclick=renderWords;
   const b=$('#begin');if(b)b.onclick=()=>startSession({lesson:p.lessonOK?p.nl:null,reviews:p.due.slice(0,8)});
   const e=$('#early');if(e)e.onclick=()=>startSession({lesson:p.nl,reviews:[]});
-  const x=$('#extra');if(x)x.onclick=()=>{
-    const ids=ALL_KC.filter(isKnown).sort((a,c)=>S.kcs[a].box-S.kcs[c].box).slice(0,8);
-    if(!ids.length)return alert('Nothing learned yet.');
-    startSession({lesson:null,reviews:ids,extra:true});
-  };
+  const x=$('#extra');if(x)x.onclick=renderExtra;
+  bindHome();
 }
 function renderWelcome(){
   app.innerHTML=`<div class="top"><h1>Latin Lab</h1></div>
-  <div class="card"><h2>Learn to read and write Latin.</h2>
+  ${homeBanner()}<div class="card"><h2>Learn to read and write Latin.</h2>
   <p>About 10 minutes a day, with sound on. Each lesson teaches one idea, tests it until it holds, and brings it back later at the moment you are about to forget it.</p>
   <p>When you have done enough for the day, it will tell you to stop.</p>
   <h3 style="margin-top:20px">Where would you most like Latin to take you?</h3>
   <div class="seg" id="seg">${Object.entries(HORIZON).map(([k,h])=>`<button data-k="${k}">${h.who}</button>`).join('')}</div>
   <p class="mute sans" style="font-size:13px;margin-top:10px">This only changes the line of real Latin you are working towards. You can change it later.</p></div>`;
   app.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{S.pref=b.dataset.k;save();renderHome()});
+  bindHome();
 }
 function renderLibrary(){
   const cards=STORIES.map(s=>{
@@ -5246,6 +5302,7 @@ function renderSettings(){
   ${tog('autoplay','Play audio automatically')}${tog('gest','Gesture prompts for verbs (experimental)')}${tog('enact','“Draw the action” items (experimental)')}</div>
   <div class="card"><div class="eyebrow">Destination</div><div class="seg" id="dest">${Object.entries(HORIZON).map(([k,h])=>`<button data-k="${k}" class="${S.pref===k?'on':''}">${h.who}</button>`).join('')}</div></div>
   <div class="card"><div class="eyebrow">Pacing</div><div class="seg" id="pace"><button data-k="daily" class="${S.pacing==='daily'?'on':''}">Recommended: one lesson a day</button><button data-k="explore" class="${S.pacing==='explore'?'on':''}">Explore: no daily limit</button></div></div>
+  ${backupCard()}
   <div class="card"><div class="eyebrow">Prototype tools</div>
   <p class="sans" style="font-size:14px">Simulated time offset: <b>${S.off}</b> day(s). Advancing the clock lets you see spaced reviews come due.</p>
   <div class="row"><button class="btn sec" id="adv">Advance 1 day</button><button class="btn sec" id="adv3">Advance 7 days</button><button class="btn sec" id="rst">Reset all progress</button></div></div>`;
@@ -5258,24 +5315,272 @@ function renderSettings(){
   app.querySelectorAll('#pace button').forEach(b=>b.onclick=()=>{S.pacing=b.dataset.k;save();renderSettings()});
   $('#adv').onclick=()=>{S.off+=1;save();renderSettings()};
   $('#adv3').onclick=()=>{S.off+=7;save();renderSettings()};
-  $('#rst').onclick=()=>{if(confirm('Erase all progress?')){const o=S.opts;S=fresh();S.opts=o;save();renderHome()}};
+  $('#rst').onclick=()=>{if(confirm('Erase all progress? A copy is kept in this device’s recent backups.')){snapshot('before reset',JSON.stringify(S));const o=S.opts;S=fresh();S.opts=o;save();renderHome()}};
+  bindBackup();
 }
 function renderSummary(sum){
   const p=plan(),acc=sum.first.n?Math.round(100*sum.first.ok/sum.first.n):null;
+  if(sum.failed){
+    const f=sum.failed,L=f.lesson,kc=f.kc;
+    const why=f.cp&&!f.cp.weakJobs.length&&!f.labels.length?`You got ${Math.round(f.cp.acc*100)}% right first time; the checkpoint needs ${Math.round(L.cp.overall*100)}%.`
+      :f.cp&&f.cp.weakJobs.length?`Your total was ${Math.round(f.cp.acc*100)}%, but one job is not secure yet: <b>${f.cp.weakJobs.map(j=>JOBN[j]).join(', ')}</b>. A good total shouldn’t hide that.`
+      :`This part did not hold yet: <b>${esc(f.labels.join(', '))}</b>.`;
+    app.innerHTML=`<div class="top"><h1>Latin Lab</h1></div>
+    <div class="card"><div class="eyebrow">${LN(L)} · ${esc(L.title)}</div><h2>Not quite yet.</h2><p>${why}</p>
+    <p class="mute sans" style="font-size:14px">Nothing is lost: everything you answered has been recorded. More of the same questions won’t fix this, so the best next step is a short reteach, then the lesson again with fresh sentences.</p>
+    <div class="row" style="margin-top:14px">${kc?`<button class="btn" id="rt">Reteach: ${esc(kcLabel(kc))}</button>`:''}<button class="btn ${kc?'sec':''}" id="again">Repeat the lesson</button></div>
+    ${f.att>=2?`<div class="watch">You have tried this lesson ${f.att} times. You can move on; the weak part will come back often in your reviews. <button class="link" id="move">Move on anyway</button></div>`:''}
+    <div class="row" style="margin-top:10px"><button class="link" id="home">Home</button></div></div>`;
+    const rt=$('#rt');if(rt)rt.onclick=()=>reteach(kc,L.id);
+    $('#again').onclick=()=>startSession({lesson:L,reviews:[]});
+    $('#home').onclick=renderHome;
+    const mv=$('#move');if(mv)mv.onclick=()=>{if(!S.done.includes(L.id))S.done.push(L.id);S.lastLessonDay=today();
+      (f.kc?[f.kc]:[]).forEach(id=>{const k=ensure(id);k.box=0;k.due=now()});save();renderHome()};
+    return;
+  }
+  if(sum.extra){
+    const back=sum.retry!=null?LESSONS.find(l=>l.id===sum.retry):null;
+    app.innerHTML=`<div class="top"><h1>Latin Lab</h1></div>
+    <div class="card"><div class="eyebrow">${esc(sum.label||'Extra practice')}</div><h2>Done.</h2>
+    <p>${acc!==null?`You got <b>${acc}%</b> right on the first attempt (${sum.first.ok} of ${sum.first.n}). `:''}${sum.vocab?'Each word’s next practice date has been updated.':'This practice doesn’t change your lesson progress or review schedule.'}</p>
+    ${sum.fix&&acc!==null?`<p class="mute">${acc>=80?'That looks much more secure.':'Still shaky. That’s useful to know: it will keep coming back in reviews.'}</p>`:''}
+    <div class="row" style="margin-top:14px">${back?`<button class="btn" id="retry">Try ${LN(back)} again</button>`:''}<button class="btn ${back?'sec':''}" id="home">Done</button></div></div>`;
+    $('#home').onclick=renderHome;const r=$('#retry');if(r)r.onclick=()=>startSession({lesson:back,reviews:[]});
+    return;
+  }
   app.innerHTML=`<div class="top"><h1>Latin Lab</h1></div>
-  <div class="card"><div class="eyebrow">${sum.extra?'Extra practice':'Session complete'}</div>
-  <h2>${sum.extra?'Done.':'Finished for today.'}</h2>
-  <p>${sum.lessonDone?`Lesson ${sum.lessonDone.id}, <i>${esc(sum.lessonDone.title)}</i>, is complete. `:''}${acc!==null?`You got <b>${acc}%</b> right on the first attempt (${sum.first.ok} of ${sum.first.n}). `:''}About ${sum.mins} min.</p>
-  ${sum.unm.length?`<p class="mute">Still shaky: ${esc(sum.unm.join(', '))}. It will come back soon.</p>`:''}
+  <div class="card"><div class="eyebrow">Session complete</div>
+  <h2>Finished for today.</h2>
+  <p>${sum.lessonDone?`${LN(sum.lessonDone)}, <i>${esc(sum.lessonDone.title)}</i>, is complete. `:''}${acc!==null?`You got <b>${acc}%</b> right on the first attempt (${sum.first.ok} of ${sum.first.n}). `:''}About ${sum.mins} min.</p>
   ${sum.newStories.length?`<div class="fb ok" style="margin-top:12px">New in the Library: <b>${sum.newStories.map(s=>esc(s.title)).join(', ')}</b></div>`:''}
-  ${sum.extra?'':`<p style="margin-top:14px">Next useful practice: <b>tomorrow</b>${p.dueTomorrow?`, ${p.dueTomorrow} retrieval${p.dueTomorrow>1?'s':''}`:''}${p.nl?` and Lesson ${p.nl.id}`:''}.</p>`}
+  <p style="margin-top:14px">Next useful practice: <b>tomorrow</b>${p.dueTomorrow?`, ${p.dueTomorrow} retrieval${p.dueTomorrow>1?'s':''}`:''}${p.nl?` and ${LN(p.nl)}`:''}.</p>
   <div class="row" style="margin-top:14px">${sum.newStories.length?`<button class="btn" id="lib">Read it</button>`:''}<button class="btn ${sum.newStories.length?'sec':''}" id="home">Done</button></div></div>`;
   $('#home').onclick=renderHome;const l=$('#lib');if(l)l.onclick=renderLibrary;
 }
 
+/* =====================================================================
+   LATIN LAB v11 additions (Lab Learning Architecture v0.7)
+   checkpoint · mastery routes · reteach · extra practice · vocabulary ·
+   curious details · backup / restore
+   ===================================================================== */
+const LN=l=>l&&l.cp?'Checkpoint':'Lesson '+(l?l.id:'');
+const JOBN={gen:'“of” (whose)',dat:'“to / for”',abl:'“with”',pl:'many, doing it',acc:'many, getting it'};
+const JOBDEF={gen:['gen','s','G'],dat:['dat','s','D'],abl:['abl','s','A'],pl:['nom','p','S'],acc:['acc','p','O']};
+const JOBLAB={gen:n=>`of ${the(n)} (whose)`,dat:n=>`to / for ${the(n)}`,abl:n=>`along with ${the(n)}`,pl:n=>`${the(n,'p')}, doing it`,acc:n=>`${the(n,'p')}, getting it`};
+const JOBK={gen:'gen',dat:'dat',abl:'abl',pl:'pl',acc:'accpl'};
+const BIGCLS=['a','us','um','c3','n3'];
+function crossJobs(){const k=K();return Object.keys(JOBDEF).filter(j=>k[JOBK[j]]&&crossPool(j).length)}
+function crossPool(j){const k=K(),[c,num]=JOBDEF[j];
+  const base=j==='acc'?k.nouns:k.anim;return base.filter(n=>okNoun(n,c,num)&&BIGCLS.includes(VOC[n].d)&&!VOC[n].prop)}
+/* What does this ending mean HERE? The options are the jobs that the same ending does in other taught families. */
+G.crossRole=(fix={})=>{
+  const jobs=crossJobs();if(!jobs.length)return G.wordItem();
+  for(let t=0;t<20;t++){
+    const job=fix.job&&jobs.includes(fix.job)?fix.job:pick(jobs);
+    const pool=crossPool(job);if(!pool.length)continue;
+    const n=fix.n&&pool.includes(fix.n)?fix.n:pick(pool),[c,num,role]=JOBDEF[job];
+    const f={per:null,adj:{S:null,O:null},hl:true};
+    if(job==='gen')Object.assign(f,{frame:'SGOV',G:n});
+    else if(job==='dat')Object.assign(f,{frame:'SDOV',D:n,dn:'s'});
+    else if(job==='abl')Object.assign(f,{frame:'SCV',prep:'cum',acase:'abl',A:n,an:'s'});
+    else if(job==='pl')Object.assign(f,{frame:'SOV',S:n,sn:'p'});
+    else Object.assign(f,{frame:'SOV',O:n,on:'p',sn:'s'});
+    let m;try{m=mk(f)}catch(e){continue}
+    const tk=m.ts.find(x=>x.role===role);if(!tk||m.sp[role]!==n)continue;
+    const surf=endOf(n,c,num);
+    const look=jobs.filter(j=>j!==job&&BIGCLS.some(cl=>{const[c2,n2]=JOBDEF[j];return ENDS[cl][n2][c2]===surf&&okCls(cl,c2,n2)}));
+    const rest=shuffle(jobs.filter(j=>j!==job&&!look.includes(j)));
+    const wrong=shuffle(look).concat(rest).slice(0,3);if(wrong.length<2)continue;
+    const fam={a:'first family (like puella)',us:'second family (like amīcus)',um:'second family, neuter (like oppidum)',c3:'third family (like rēx)',n3:'third family, neuter (like flūmen)'}[VOC[n].d];
+    const cue={gen:'Beside another noun, and the verb is not dat, so it says whose.',dat:'The verb is dat (gives), so this is who receives.',abl:'cum comes first, so “with”.',
+      pl:'The verb is plural (-nt), so this is the subject, more than one.',acc:'The verb is singular and another word is the subject, so this is the object, more than one.'}[job];
+    const why=`${B(tk.w)} is from ${B(n)}, ${fam}. In that family ${B('-'+surf)} ${look.length?`can mean ${[job].concat(look).map(j=>JOBN[j]).join(' or ')}`:`means ${JOBN[job]}`}. ${cue}`;
+    return{kind:'mc',type:'cross',job,kcs:kcsOf(m),m,promptHTML:sentLine(m.ts,true),subHTML:`In this sentence, what does <b>${tk.w}</b> mean?`,
+      options:shuffle([{t:JOBLAB[job](n),ok:true}].concat(wrong.map(j=>({t:JOBLAB[j](n),tag:'end'})))),
+      okMsg:why,badMsg:()=>`${sentLine(m.ts,true)}${why}`};
+  }
+  return G.aeRole();
+};
+let cpTurn=0;
+const cpGen=()=>{const J=crossJobs();const j=J[cpTurn++%J.length];return G.crossRole({job:j})};
+const exS=(fix,note)=>{const m=mk(Object.assign({per:null,adj:{S:null,O:null},hl:true},fix));return`<div class="pair"><div class="lat">${sentHTML(m.ts,true)}</div><div class="en">${en(m.sp)}${note?` <span class="mute">(${note})</span>`:''}</div></div>`};
+const famRow=(lab,c,num)=>`<tr><td class="sans" style="font-size:13px">${lab}</td>${['puella','amicus','rex'].map(n=>{const f=nf(n,c,num),e=endOf(n,c,num);return`<td>${e?f.slice(0,f.length-e.length)+'<span class="m">'+e+'</span>':f}</td>`}).join('')}</tr>`;
+LESSONS.splice(LESSONS.findIndex(l=>l.id===34),0,{id:'cp1',cp:{overall:.85,job:.75},title:'Three families, one question',min:14,steps:()=>[
+  T(`<h2>Checkpoint · Three families, one question</h2><p>You now know three noun families and five jobs for each. That is a lot of endings, and several of them look alike. This checkpoint shows them as <b>one pattern</b>, gives you rules of thumb for the look-alikes, then checks you can use them in sentences you have never seen.</p>`,{btn:'Begin'}),
+  T(()=>`<h2>One pattern</h2><table class="tbl x"><tr><th>Job</th><th>1st</th><th>2nd</th><th>3rd</th></tr>${famRow('subject','nom','s')}${famRow('object','acc','s')}${famRow('of','gen','s')}${famRow('to / for','dat','s')}${famRow('with','abl','s')}${famRow('subjects (many)','nom','p')}${famRow('objects (many)','acc','p')}</table>
+    <p>Look down each column: every family has the same five jobs. The look-alikes are <b>-ī</b> (2nd: of, or many subjects; 3rd: to / for), <b>-ae</b> (of, to / for, or many subjects) and <b>-ēs</b> (many subjects or many objects).</p>`,{btn:'Check'}),
+  ()=>G.crossRole({job:'gen'}),
+  T(`<h2>Rules of thumb</h2><div class="rule">1. <b>Know the family first.</b> The word list tells you: puella, amīcus, rēx. The same ending means different things in different families.<br>2. <b>Look at the verb.</b> -nt means a plural subject. dat (gives) means someone receives.<br>3. <b>Look in front.</b> After cum the noun means “with”.<br>4. <b>Otherwise</b>, a noun beside another noun usually says whose (“of”).</div><p class="mute sans" style="font-size:14px">These rules cover every sentence in this course so far. Real Latin has more uses of each case, which you will meet later.</p>`,{btn:'Check'}),
+  ()=>G.crossRole({job:'dat'}),
+  T(()=>`<h2>Same ending, different family</h2>${exS({frame:'SGOV',S:'puella',G:'amicus',O:'rosa',v:'videt',order:'SXV'},'amīcī: second family, so “of”')}${exS({frame:'SDOV',S:'puella',D:'rex',O:'rosa',v:'dat',dn:'s',order:'SDOV'},'rēgī: third family, and the verb is dat, so “to”')}<p>Both end in <b>-ī</b>. The family and the verb decide.</p>`,{btn:'Next'}),
+  T(()=>`<h2>Same ending, the verb decides</h2>${exS({frame:'SOV',S:'rex',sn:'p',O:'puella',on:'s',v:'videt',order:'SOV'},'rēgēs + vident: many subjects')}${exS({frame:'SOV',S:'puella',sn:'s',O:'rex',on:'p',v:'videt',order:'OSV'},'rēgēs + videt: many objects')}<p><b>-ēs</b> is the same in both. A plural verb (-nt) means rēgēs is the subject.</p>`,{btn:'Check'}),
+  ()=>G.crossRole({job:'acc'}),
+  T(`<p>The highlighting stays on, but nothing else is labelled. Twenty questions, spread evenly across the five jobs. You need 85% right first time, with no job below 75%.</p>`,{btn:'Go'}),
+  {kind:'drill',gen:cpGen,n:20,label:'three families'},
+  T(`<h2>Checkpoint passed</h2><p>You can now tell what an ending means in a sentence you have never seen, even when the same ending does different jobs in different families. That is the core skill of reading Latin, and the next units build on it.</p>`,{btn:'Finish'})
+]});
+
+/* ---------- optional curious details (closed by default, never assessed) ---------- */
+const CUR={
+ 1:{i:0,t:'Where did “the” come from?',x:'Classical Latin had no words for “the” or “a”: readers worked it out from context, as you will. Later, spoken Latin began using <i>ille</i> (“that”) almost as “the”, and <i>ūnus</i> (“one”) as “a”. That is where Italian <i>il</i> and <i>la</i>, French <i>le</i> and <i>la</i>, Spanish <i>el</i>, and the <i>un</i> / <i>une</i> / <i>uno</i> of those languages come from.'},
+ 2:{t:'Does English do this?',x:'Only in a few pronouns: he / him, they / them, who / whom. “Him bites the dog” sounds wrong because <i>him</i> is the form for the one the action happens to. Latin does the same thing, but to every noun, which is why it can put its words in almost any order.'},
+ 7:{t:'Why is it called the genitive?',x:'The name comes from Latin <i>genetīvus</i>, “to do with birth or origin”. English kept one genitive ending: the <b>’s</b> in “the poet’s rose” comes from an Old English genitive ending <i>-es</i>. So English still has a genitive, but only in one ending.'},
+ 8:{t:'Dative means “giving”',x:'The name comes from <i>datīvus</i>, from <i>dare</i>, “to give”: it is the case for the person something is given to. The <i>dat</i> in your sentences (“gives”) is the same verb.'},
+ 9:{t:'Why one ending does several jobs',x:'<i>Ablātīvus</i> is connected with <i>auferre</i>, “to carry away”, because one of its jobs is “from”. Over time this case took over the jobs of older cases meaning “with / by” and “in / at”. That is why one ending can mean with, by, from or in, and why the little word in front (cum, ex, in) so often decides.'},
+ 21:{t:'“Neuter” means “neither”',x:'<i>Neuter</i> is Latin for “neither”: neither masculine nor feminine. Every Latin neuter noun uses the same form for subject and object, in both the singular and the plural. That is why you need the rest of the sentence to tell them apart.'},
+ 28:{t:'Where is the x in rēgem?',x:'<i>Rēx</i> is really <i>rēg-</i> + <i>s</i>, and Latin writes g + s as x. Every other form shows the stem: <i>rēgem, rēgis, rēgī</i>. English borrowed the same stem in <i>regal</i> (from <i>rēgālis</i>) and <i>reign</i> (from <i>rēgnum</i>, through French).'},
+ 35:{t:'Three famous past tenses',x:'After a very quick victory at Zela in 47 BC, Caesar is said to have reported it in three words: <i>vēnī, vīdī, vīcī</i>, “I came, I saw, I conquered”. All three are past tense with the “I” ending <b>-ī</b>, which you will meet in Lesson 41.'},
+ 47:{i:0,t:'Why does Caesar call himself “Caesar”?',x:'Caesar wrote the <i>Gallic War</i> about himself in the third person: “Caesar did this”, never “I did this”. Historians still debate why. A common view is that it makes the account read like a plain official report rather than a boast.'},
+ 76:{t:'quī and “who”',x:'Latin <i>quī, quis, quod</i> and English <i>who, what, which</i> go back to the same ancient question-word, which began with a kw- sound. Latin kept it as <b>qu-</b>; English changed it to <b>wh-</b>.'}};
+function lessonSteps(L){
+  const st=L.steps();const c=CUR[L.id];
+  if(c){const teach=st.filter(s=>s&&s.kind==='teach');const tgt=c.i!=null?teach[c.i]:(teach.find(s=>s.intro&&s.intro.some(x=>x.startsWith('r:')))||teach[1]||teach[0]);if(tgt)tgt.cur={t:c.t,x:c.x}}
+  return st;
+}
+
+/* ---------- targeted reteach (Principles 7, 11, 18) ---------- */
+const CHARTOF=id=>{
+  if(/^r:(gen|dat|abl|pl|accpl|ae3|acc|order|write)$/.test(id))return()=>chartHTML('puella');
+  if(/^r:(us|gen2|dat2|abl2|pl2)$/.test(id))return()=>chartHTML('amicus');
+  if(id==='r:neut')return()=>chartHTML('oppidum');
+  if(/^r:(c3|gen3|dat3|abl3|pl3)$/.test(id))return()=>chartHTML('rex');
+  if(id==='r:n3')return()=>chartHTML('flumen');
+  if(/^r:u4/.test(id))return()=>chartHTML('exercitus');
+  if(/^r:e5/.test(id))return()=>chartHTML('res');
+  if(id==='r:adj2')return()=>adjChart('bona');if(id==='r:adj3')return()=>adjChart3('fortis');
+  if(/^r:perf|^v:/.test(id))return pastChart;if(/^r:imp|^m:/.test(id))return impChart;if(/^r:is/.test(id))return dmChart;
+  if(id==='r:p1'||id==='r:p2')return()=>personChart('pr');if(id==='r:pp1'||id==='r:pp2')return()=>personChart('pf');
+  if(/^r:(inf|must|infpf)$|^i:/.test(id))return infChart;if(/^r:rel/.test(id))return relChart;if(/^r:(cum|ut|subj2)$/.test(id))return sjChart;
+  if(id==='r:pp')return ppChart;if(id==='r:pron')return pronChart;if(id==='r:prep'||id==='r:inacc')return prepChart;
+  return null};
+function teachingFor(id){
+  for(const L of LESSONS){if(L.cp)continue;let st;try{st=L.steps()}catch(e){continue}
+    const t=st.find(s=>s&&s.kind==='teach'&&s.intro&&s.intro.includes(id));if(t)return{L,t}}
+  return null}
+function reteach(id,retry){
+  if(!id)return renderExtra();
+  const src=teachingFor(id),ch=CHARTOF(id);let h1='',h2='';
+  try{if(src){const h=typeof src.t.html==='function'?src.t.html():src.t.html;h1=`<div class="card"><div class="eyebrow">How ${LN(src.L)} taught it</div>${h}</div>`}}catch(e){}
+  try{if(ch)h2=`<div class="card"><div class="eyebrow">The same thing as a pattern</div>${ch()}</div>`}catch(e){}
+  app.innerHTML=`<div class="top"><h1>Reteach</h1><button class="link" id="back">Home</button></div>
+  <div class="card"><div class="eyebrow">Focus</div><h2>${esc(kcLabel(id))}</h2><p class="sans" style="font-size:15px">Read the explanation again${h2?' and look at the pattern':''}. Then six fresh questions on just this. They won’t change your schedule.</p></div>${h1}${h2}
+  <div class="row"><button class="btn" id="go">Practise (6 fresh questions)</button>${retry!=null?`<button class="btn sec" id="skip">Straight back to the lesson</button>`:''}</div>`;
+  $('#back').onclick=renderHome;
+  app.querySelectorAll('.story').forEach(()=>bindSents());
+  $('#go').onclick=()=>startSession({custom:[0,1,2,3,4,5].map(()=>()=>reviewItem(id)),extra:true,label:'Targeted practice · '+kcLabel(id),retry,fix:id});
+  const sk=$('#skip');if(sk)sk.onclick=()=>startSession({lesson:LESSONS.find(l=>l.id===retry),reviews:[]});
+}
+
+/* ---------- extra practice, any time (Principle 18) ---------- */
+const knownRules=()=>Object.keys(RULES).filter(isKnown);
+function renderExtra(){
+  const rules=knownRules();
+  if(!S.done.length||!rules.length){app.innerHTML=`<div class="top"><h1>Extra practice</h1><button class="link" id="back">Back</button></div><div class="card"><p>Extra practice uses only what you have been taught. Finish Lesson 2 and it opens.</p></div>`;$('#back').onclick=renderHome;return}
+  const weak=rules.slice().sort((a,b)=>S.kcs[a].box-S.kcs[b].box||S.kcs[a].due-S.kcs[b].due)[0];
+  app.innerHTML=`<div class="top"><h1>Extra practice</h1><button class="link" id="back">Back</button></div>
+  <div class="card"><p class="sans" style="font-size:15px">Optional. It never changes your lessons or your review schedule, and it uses only what you have been taught.</p>
+  <div class="tools" style="grid-template-columns:1fr"><button class="tool" id="xmix"><b>Mixed</b><small>12 questions from everything you know</small></button>
+  <button class="tool" id="xweak"><b>Trickiest</b><small>Your weakest pattern now: ${esc(kcLabel(weak))}. Reteach first, then fresh questions.</small></button>
+  <button class="tool" id="xvoc"><b>Vocabulary</b><small>Words from your lessons, with typed answers</small></button></div></div>
+  <h3>By pattern</h3><div class="card plist">${rules.map(id=>`<button data-k="${id}"><span class="chip s${S.kcs[id].box}" style="margin-right:8px">${S.kcs[id].box}</span>${esc(kcLabel(id))}</button>`).join('')}</div>`;
+  $('#back').onclick=renderHome;
+  $('#xmix').onclick=()=>startSession({custom:[{kind:'drill',gen:mixed,n:12,label:'mixed'}],extra:true,label:'Extra practice · mixed'});
+  $('#xweak').onclick=()=>reteach(weak);
+  $('#xvoc').onclick=renderWords;
+  app.querySelectorAll('.plist button').forEach(b=>b.onclick=()=>{const id=b.dataset.k;startSession({custom:[0,1,2,3,4,5,6,7].map(()=>()=>reviewItem(id)),extra:true,label:'Extra practice · '+kcLabel(id)})});
+}
+
+/* ---------- vocabulary from the lessons (Principle 19) ---------- */
+function enAccept(w){
+  const e=String(VOC[w].en||'').toLowerCase(),out=new Set();
+  e.split(/\s*[\/,;]\s*|\s+or\s+/).concat([e]).forEach(x=>{x=x.replace(/\(.*?\)/g,'').trim();if(!x)return;
+    const y=x.replace(/^(the|a|an|to)\s+/,'');[x,y,'the '+y,'a '+y,'to '+y].forEach(z=>out.add(norm(z)));
+    if(VOC[w].pos==='v'){const b=y.replace(/ies$/,'y').replace(/(ss|sh|ch|x|o)es$/,'$1').replace(/s$/,'');out.add(norm(b));out.add(norm('to '+b));out.add(norm('he '+y));out.add(norm('she '+y))}});
+  return[...out].filter(Boolean)}
+G.typeEn=w=>({kind:'type',type:'vt',kcs:['w:'+w],say:[w],promptHTML:`<div class="lat big">${esc(w)}${spk([w])}</div>`,subHTML:'Type the meaning in English.',
+  answers:enAccept(w),okMsg:`${w} = ${VOC[w].en}`,badMsg:t=>`${t?`You typed “${esc(t.trim())}”. `:''}<b>${w}</b> = <b>${esc(VOC[w].en)}</b>`});
+const posHint=w=>({n:'a noun: give the subject form',v:'a verb: give the he / she / it form',a:'a describing word: give the form that goes with puella',p:'a little word',pr:'a pronoun',dm:'a pronoun',cj:'a joining word'}[VOC[w].pos]||'');
+G.typeLat=w=>({kind:'type',type:'vt',kcs:['w:'+w],promptHTML:`<div class="lat big" style="font-family:inherit">“${esc(VOC[w].en)}”</div>`,subHTML:`Type the Latin word. <span class="mute">(${posHint(w)}; long marks optional)</span>`,
+  answers:[norm(w)],okMsg:`${VOC[w].en} = ${w}`,badMsg:t=>`${t?`You typed “${esc(t.trim())}”. `:''}“${esc(VOC[w].en)}” = <b>${w}</b>`});
+function formCombos(w){const k=K();return[['gen','s',k.gen],['dat','s',k.dat],['acc','s',k.acc],['abl','s',k.abl],['nom','p',k.pl],['acc','p',k.accpl],['abl','p',k.ablpl],['dat','p',k.datpl]].filter(([c,num,f])=>f&&okNoun(w,c,num)).map(([c,num])=>[c,num])}
+const vState=w=>S.vocab[w]||{box:0,due:0,n:0};
+const vocabDue=()=>knownWords().filter(w=>!S.vocab[w]||S.vocab[w].due<=now());
+function vocabItems(n){
+  const ws=knownWords();if(!ws.length)return[];
+  const t=now(),due=shuffle(ws.filter(w=>S.vocab[w]&&S.vocab[w].due<=t)).sort((a,b)=>vState(a).box-vState(b).box);
+  const fresh=shuffle(ws.filter(w=>!S.vocab[w])),rest=ws.filter(w=>S.vocab[w]&&S.vocab[w].due>t).sort((a,b)=>vState(a).due-vState(b).due);
+  const pickd=[...new Set(due.concat(fresh,rest))].slice(0,n);let typed=0;
+  return pickd.map((w,i)=>{const b=vState(w).box,isN=VOC[w].pos==='n',fc=isN?formCombos(w):[];
+    let order=b===0?['mcL','mcE']:b===1?['tEn','mcE']:['tLat','form','tEn'];
+    if(typed<Math.ceil((i+1)*.45))order=['tEn','tLat'].filter(f=>b>0||f==='tEn').concat(order);
+    const f=order.find(f=>f!=='form'||fc.length)||'mcL';if(f[0]==='t'||f==='form')typed++;
+    return()=>f==='mcL'?G.word(w,'lat2en'):f==='mcE'?G.word(w,'en2lat'):f==='tEn'?G.typeEn(w):f==='tLat'?G.typeLat(w):G.paradigm({cn:pick(fc),n:w})});
+}
+function vocabStart(){const it=vocabItems(12);if(!it.length)return renderWords();startSession({custom:it,extra:true,vocab:true,label:'Vocabulary practice'})}
+function lessonWordsCard(){
+  const ws=knownWords(),d=vocabDue().length,sec=ws.filter(w=>vState(w).box>=3).length;
+  return`<div class="card"><div class="eyebrow">Words from your lessons</div>${ws.length?`<p class="sans" style="font-size:15px"><b>${ws.length}</b> words taught · <b>${d}</b> due or new · <b>${sec}</b> secure.</p>
+  <p class="mute sans" style="font-size:13px">Choice and typed answers, both directions. Nouns also cycle through the endings you have learned. Long marks (ā) are optional when typing.</p>
+  <button class="btn" id="lwgo">Practise lesson words (about 5 min)</button>`:'<p>Opens after your first lesson.</p>'}</div>`}
+/* typed recognition for well-known Caesar words */
+const stemE=x=>x.replace(/(ing|ed|es|s)$/,'');
+function wTyped(it){
+  const w=WORDK[it.key];
+  wFrame(`<div class="lat big">${esc(w.la)}</div>${w.info?`<div class="mute sans" style="text-align:center;font-size:14px">${esc(w.info)}</div>`:''}<p style="margin:6px 0 10px">Type the meaning in English (one key word is enough).</p>
+  <input type="text" id="wi" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><div id="fb"></div><div id="act" style="margin-top:12px"><button class="btn" id="wchk">Check</button></div>`,'Type it');
+  const inp=$('#wi');inp.focus();let locked=false;
+  const check=()=>{if(locked||!inp.value.trim())return;locked=true;inp.disabled=true;
+    const tgt=wtok(w.en).map(stemE),got=wtok(inp.value).map(stemE),ok=got.some(x=>tgt.includes(x));
+    const st=S.words[it.key];st.n++;if(ok){st.box=Math.min(st.box+1,INT.length-1);WS.right++}else{st.box=0;WS.wrong++}st.due=now()+INT[st.box]*DAY;save();
+    WS.done++;const fb=$('#fb');fb.className='fb '+(ok?'ok':'bad');fb.innerHTML=(ok?'✓ ':`You typed “${esc(inp.value.trim())}”. `)+`<b>${esc(w.la)}</b> = ${esc(w.en)}`;
+    if(!ok){WS.total++;const r=wItem(it.key,'la2en');r.retry=true;WS.q.splice(Math.min(2,WS.q.length),0,r)}
+    $('#act').innerHTML=`<button class="btn" id="wc">Continue</button>`;$('#wc').onclick=wNext};
+  $('#wchk').onclick=check;inp.onkeydown=e=>{if(e.key==='Enter'){e.stopPropagation();if(!locked)check();else{const c=$('#wc');c&&c.click()}}};
+}
+
+/* ---------- home additions ---------- */
+function toolsHTML(){const ws=knownWords().length;
+  return`<div class="tools"><button class="tool" id="tvoc"><b>Vocabulary</b><small>${ws?`${vocabDue().length} lesson words due or new · Caesar’s words`:'Caesar’s words · lesson words after Lesson 1'}</small></button>
+  <button class="tool" id="textra"><b>Extra practice</b><small>${S.done.length?'any time · mixed, trickiest or by pattern':'opens after your first lessons'}</small></button></div>`}
+function homeBanner(){
+  if(LOAD_ERR)return`<div class="banner err"><b>Progress not loaded.</b> ${esc(LOAD_ERR)} Saving is switched off so nothing is overwritten.<div class="row" style="margin-top:8px"><button class="btn sec" id="dlraw">Download the saved data</button><button class="link" id="gorst">Restore from a backup</button></div></div>`;
+  if(S.notice==='upgraded'){const m=S.migrated||{};const nl=nextLesson();
+    const cpNote=nl&&nl.cp&&LESSONS.some(l=>!l.cp&&S.done.includes(l.id)&&LESSONS.indexOf(l)>LESSONS.indexOf(nl))?` <b>Your next lesson is the new checkpoint</b>, because it consolidates ground you have already covered. The lessons you completed after it stay completed.`:'';
+    return`<div class="banner"><b>Latin Lab has been updated to v11.0.</b> Your progress was carried over: ${m.lessonsDone||0} completed lesson${m.lessonsDone===1?'':'s'}, word and pattern strengths, review dates and settings. A copy of your old data was kept on this device. New: a checkpoint lesson, a short reteach when a lesson doesn’t hold, Extra practice any time, typed vocabulary practice, and optional “Curious?” notes.${cpNote}<div style="margin-top:6px"><button class="link" id="dismiss">Dismiss</button></div></div>`}
+  return''}
+function bindHome(){
+  const v=$('#tvoc');if(v)v.onclick=renderWords;const x=$('#textra');if(x)x.onclick=renderExtra;
+  const d=$('#dismiss');if(d)d.onclick=()=>{S.notice=null;save();renderHome()};
+  const r=$('#dlraw');if(r)r.onclick=()=>download('latin-lab-unread-data.json',LOAD_RAW);
+  const g=$('#gorst');if(g)g.onclick=renderSettings;
+}
+
+/* ---------- backup and restore (Principle 22) ---------- */
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+const backupText=()=>JSON.stringify({app:'latin-lab',kind:'progress-backup',exported:new Date().toISOString(),schema:SCHEMA,state:S});
+function restoreFrom(text){
+  let o;try{o=JSON.parse(text)}catch(e){throw new Error('That is not a Latin Lab backup (it is not valid JSON).')}
+  const st=o&&o.kind==='progress-backup'?o.state:o;validState(st);if(!st.kcs&&!st.done)throw new Error('Unrecognised backup format.');
+  snapshot('before restore',JSON.stringify(S));S=upgrade(st);S.schema=SCHEMA;S.notice=null;SAVE_OK=true;LOAD_ERR=null;save();
+}
+function backupCard(){return`<div class="card"><div class="eyebrow">Back up and restore</div>
+  <p class="sans" style="font-size:14px">Progress lives in this browser on this device. Clearing site data, private browsing or a new phone will lose it, so keep a backup. The GitHub copy and a copy opened from OneDrive keep separate progress.</p>
+  <div class="row"><button class="btn sec" id="bkdl">Download backup file</button><button class="btn sec" id="bkshow">Show backup code</button></div>
+  <textarea class="bk" id="bk" placeholder="Backup code appears here. To restore, paste a backup code here and press Restore."></textarea>
+  <div class="row" style="margin-top:8px"><button class="btn sec" id="bkcode">Restore from code</button><label class="btn sec" style="display:inline-block">Restore from file<input type="file" id="bkfile" accept=".json,application/json" style="display:none"></label></div>
+  <p id="rmsg" class="hint"></p></div>`}
+function bindBackup(){
+  const msg=t=>{$('#rmsg').textContent=t};
+  const go=t=>{try{if(!t.trim())throw new Error('Paste a backup code first.');restoreFrom(t);msg('Restored. Your previous state was kept in recent backups.');setTimeout(renderHome,700)}catch(e){msg(e.message)}};
+  $('#bkdl').onclick=()=>download('latin-lab-backup-'+today()+'.json',backupText());
+  $('#bkshow').onclick=()=>{$('#bk').value=backupText();$('#bk').select()};
+  $('#bkcode').onclick=()=>go($('#bk').value);
+  $('#bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>go(String(r.result));r.readAsText(f)};
+}
+
 window.__LL={WORDS,WORDK,WORDKEYS,WORDORDER,wItem,wOptions,wclash,wKnown,wDue,renderWords,wStart,wNext,NEWF,SJV,sjAllowed,ambNoun,flipOK,nf_:nf,dmEN,isDm,tenseOK,abForm,ppDisp,aaPairs,INFV,infForm,enToInf,isQ,cloneQ,acls,adjFits,okNoun,okAdj,okCls,clsKCs,PLACES,ENDS,endOf,gcls,VOC_:VOC,G,K,S:()=>S,LESSONS,startSession,plan,ALL_KC,STORIES,readable,introduce,CLIPS,AU,say,mk,en,toks,units,kcsOf,transOptions,remedyText,
   allForms,itSpell,effVoice,canSay,deviceVoice,deviceVoices,sentNeeds,libPct,nf,vf,VOC,FORMS,HORIZON,hzKnown,renderSettings,renderChart,renderHome,mixed,reviewItem,
-  reset:()=>{S=fresh();save()},get SS(){return SS}};
+  reset:()=>{S=fresh();save()},get SS(){return SS},lessonSteps,reteach,renderExtra,vocabStart,vocabItems,backupText,restoreFrom,LN,CUR,crossJobs:()=>crossJobs(),renderWords,get SAVE_OK(){return SAVE_OK},get LOAD_ERR(){return LOAD_ERR}};
 renderHome();
 
 })();
